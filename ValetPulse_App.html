@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en" class="theme-crimson">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ValetPulse — Multi-Theme Theatre Slot Booking & Live Security</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; transition: background-color 0.3s, color 0.3s; }
+    
+    /* THEME DEFINITIONS */
+    /* 1. CRIMSON RED (Signature) */
+    html.theme-crimson {
+      --primary: #D90429;
+      --primary-hover: #EF233C;
+      --primary-light: #FEF2F2;
+      --primary-border: #FCA5A5;
+      --gradient: linear-gradient(135deg, #D90429 0%, #EF233C 100%);
+      --bg-body: #F8FAFC;
+      --bg-card: #FFFFFF;
+      --text-main: #0F172A;
+      --text-muted: #64748B;
+      --canvas-bg: #0F172A;
+    }
+
+    /* 2. CYBER MIDNIGHT (Dark Mode) */
+    html.theme-midnight {
+      --primary: #FF003C;
+      --primary-hover: #FF2E63;
+      --primary-light: #2A0813;
+      --primary-border: #80001F;
+      --gradient: linear-gradient(135deg, #FF003C 0%, #79001E 100%);
+      --bg-body: #090D16;
+      --bg-card: #111827;
+      --text-main: #F9FAFB;
+      --text-muted: #9CA3AF;
+      --canvas-bg: #030712;
+    }
+
+    /* 3. ROYAL EMERALD (Green) */
+    html.theme-emerald {
+      --primary: #059669;
+      --primary-hover: #10B981;
+      --primary-light: #ECFDF5;
+      --primary-border: #6EE7B7;
+      --gradient: linear-gradient(135deg, #059669 0%, #10B981 100%);
+      --bg-body: #F0FDF4;
+      --bg-card: #FFFFFF;
+      --text-main: #064E3B;
+      --text-muted: #047857;
+      --canvas-bg: #064E3B;
+    }
+
+    /* 4. OCEANIC SAPPHIRE (Blue) */
+    html.theme-sapphire {
+      --primary: #2563EB;
+      --primary-hover: #3B82F6;
+      --primary-light: #EFF6FF;
+      --primary-border: #93C5FD;
+      --gradient: linear-gradient(135deg, #1E40AF 0%, #3B82F6 100%);
+      --bg-body: #F8FAFC;
+      --bg-card: #FFFFFF;
+      --text-main: #1E3A8A;
+      --text-muted: #3B82F6;
+      --canvas-bg: #1E3A8A;
+    }
+
+    .theme-accent { color: var(--primary) !important; }
+    .theme-bg-accent { background-color: var(--primary) !important; }
+    .theme-bg-light { background-color: var(--primary-light) !important; }
+    .theme-border-accent { border-color: var(--primary-border) !important; }
+    .theme-gradient { background: var(--gradient) !important; }
+    .theme-card { background-color: var(--bg-card) !important; color: var(--text-main) !important; }
+
+    .seat-available { background-color: var(--bg-card); border: 2px solid #E2E8F0; color: var(--text-main); }
+    .seat-available:hover { border-color: var(--primary); color: var(--primary); transform: scale(1.05); }
+    .seat-selected { background-color: var(--primary) !important; border-color: var(--primary-hover) !important; color: #FFFFFF !important; box-shadow: 0 0 15px var(--primary-border); transform: scale(1.08); }
+    .seat-occupied { background-color: #F1F5F9; border: 2px solid #CBD5E1; color: #94A3B8; cursor: not-allowed; opacity: 0.6; }
+    
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f8f9fa; }
+    ::-webkit-scrollbar-thumb { background: var(--primary); border-radius: 3px; }
+  </style>
+</head>
+<body class="bg-[var(--bg-body)] text-[var(--text-main)] antialiased min-h-screen flex flex-col">
+
+  <!-- TOP HEADER / NAV BAR -->
+  <header class="bg-[var(--bg-card)] border-b border-slate-200 sticky top-0 z-50 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+      
+      <!-- Logo -->
+      <div class="flex items-center space-x-3 cursor-pointer" onclick="goToStep(1)">
+        <div class="w-12 h-12 rounded-xl theme-gradient flex items-center justify-center text-white font-black text-xl shadow-md">
+          VP
+        </div>
+        <div>
+          <h1 class="text-xl font-black tracking-tight text-[var(--text-main)] flex items-center gap-2">
+            Valet<span class="theme-accent">Pulse</span>
+            <span class="text-xs theme-bg-light theme-accent font-extrabold px-2 py-0.5 rounded-full uppercase">Multi-Theme Engine</span>
+          </h1>
+          <p class="text-xs font-semibold text-[var(--text-muted)]">Smart Parking. Live Security.</p>
+        </div>
+      </div>
+
+      <!-- Theme Selector & Mode Switcher -->
+      <div class="flex items-center space-x-4">
+        
+        <!-- THEME SELECTOR DROPDOWN -->
+        <div class="flex items-center space-x-2 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200">
+          <span class="text-xs font-bold text-slate-500 pl-2">🎨 Theme:</span>
+          <select id="theme-selector" onchange="changeTheme(this.value)" class="bg-white text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200 focus:outline-none cursor-pointer">
+            <option value="theme-crimson" selected>🔴 Crimson Red (Signature)</option>
+            <option value="theme-midnight">🌙 Cyber Midnight (Dark)</option>
+            <option value="theme-emerald">🟢 Royal Emerald (Green)</option>
+            <option value="theme-sapphire">🔵 Oceanic Sapphire (Blue)</option>
+          </select>
+        </div>
+
+        <!-- Mode Switcher -->
+        <div class="bg-slate-100 p-1.5 rounded-2xl flex items-center border border-slate-200">
+          <button id="btn-side-driver" onclick="switchSide('driver')" 
+            class="flex items-center space-x-2 px-4 py-2 rounded-xl font-bold text-xs bg-white theme-accent shadow-sm">
+            <span>🚗 Driver Portal</span>
+          </button>
+          <button id="btn-side-admin" onclick="switchSide('admin')" 
+            class="flex items-center space-x-2 px-4 py-2 rounded-xl font-bold text-xs text-slate-600 hover:text-slate-900">
+            <span>🚨 Admin & Security</span>
+          </button>
+        </div>
+
+      </div>
+
+    </div>
+  </header>
+
+  <!-- MAIN BODY CONTAINER -->
+  <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+    <!-- ================================================================= -->
+    <!-- SIDE 1: USER / DRIVER PORTAL                                      -->
+    <!-- ================================================================= -->
+    <div id="portal-driver" class="space-y-8">
+      
+      <!-- STEP PROGRESS INDICATOR WIZARD -->
+      <div class="theme-card rounded-3xl p-4 border border-slate-200 shadow-sm">
+        <div class="grid grid-cols-5 gap-2 text-center text-xs font-bold">
+          
+          <div id="step-indicator-1" class="p-3 rounded-2xl theme-bg-light theme-accent theme-border-accent border">
+            <span class="block text-sm font-black mb-0.5">STEP 1</span>
+            <span>Dashboard</span>
+          </div>
+
+          <div id="step-indicator-2" class="p-3 rounded-2xl bg-slate-50 text-slate-400 border border-slate-100">
+            <span class="block text-sm font-black mb-0.5">STEP 2</span>
+            <span>Theatre Seat Grid</span>
+          </div>
+
+          <div id="step-indicator-3" class="p-3 rounded-2xl bg-slate-50 text-slate-400 border border-slate-100">
+            <span class="block text-sm font-black mb-0.5">STEP 3</span>
+            <span>Price & Duration</span>
+          </div>
+
+          <div id="step-indicator-4" class="p-3 rounded-2xl bg-slate-50 text-slate-400 border border-slate-100">
+            <span class="block text-sm font-black mb-0.5">STEP 4</span>
+            <span>Scan & Pay</span>
+          </div>
+
+          <div id="step-indicator-5" class="p-3 rounded-2xl bg-slate-50 text-slate-400 border border-slate-100">
+            <span class="block text-sm font-black mb-0.5">STEP 5</span>
+            <span>Ticket & Route</span>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- STEP 1: DRIVER DASHBOARD OVERVIEW -->
+      <div id="driver-step-1" class="space-y-8">
+        <div class="theme-gradient rounded-3xl p-8 text-white relative overflow-hidden shadow-xl">
+          <div class="relative z-10 max-w-2xl">
+            <span class="bg-white/20 text-white font-extrabold text-xs px-3 py-1 rounded-full uppercase tracking-widest backdrop-blur-sm">ValetPulse Multi-Theme Booking Engine</span>
+            <h2 class="text-3xl sm:text-4xl font-black tracking-tight mt-3 mb-2">Book Parking Like a Movie Ticket</h2>
+            <p class="text-white/80 text-sm leading-relaxed">Select your preferred slot from our interactive visual theatre grid or let Min-Heap auto-allocate the best spot.</p>
+            
+            <div class="mt-6 flex flex-wrap gap-4">
+              <button onclick="goToStep(2)" class="bg-white text-[var(--primary)] hover:bg-slate-50 font-extrabold text-sm px-6 py-3.5 rounded-xl shadow-lg flex items-center gap-2">
+                <span>🎟 Start Theatre Slot Selection</span>
+              </button>
+              <button onclick="quickAssignMinHeap()" class="bg-black/20 hover:bg-black/30 backdrop-blur-md text-white font-bold text-sm px-5 py-3.5 rounded-xl border border-white/30">
+                ⚡ Auto Min-Heap Best Slot
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Stats Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-6">
+          <div class="theme-card p-6 rounded-3xl border border-slate-200 shadow-sm">
+            <span class="text-xs font-bold text-[var(--text-muted)] uppercase">Lot A (Main Gate)</span>
+            <p class="text-2xl font-black text-[var(--text-main)] mt-1">5 Slots Total</p>
+            <span class="text-xs font-semibold text-emerald-600 mt-1 inline-block">● 3 Available Now</span>
+          </div>
+          <div class="theme-card p-6 rounded-3xl border border-slate-200 shadow-sm">
+            <span class="text-xs font-bold text-[var(--text-muted)] uppercase">Lot B (Side Gate)</span>
+            <p class="text-2xl font-black text-[var(--text-main)] mt-1">2 Slots Total</p>
+            <span class="text-xs font-semibold text-emerald-600 mt-1 inline-block">● 2 Available Now</span>
+          </div>
+          <div class="theme-card p-6 rounded-3xl border border-slate-200 shadow-sm">
+            <span class="text-xs font-bold text-[var(--text-muted)] uppercase">Base Rate</span>
+            <p class="text-2xl font-black theme-accent mt-1">Rs. 40 / hr</p>
+            <span class="text-xs text-[var(--text-muted)] mt-1 inline-block">CAR: Rs.40/hr | BIKE: Rs.20/hr</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2: THEATRE SEAT BOOKING SLOT GRID -->
+      <div id="driver-step-2" class="hidden space-y-6">
+        <div class="theme-card rounded-3xl p-8 border border-slate-200 shadow-sm">
+          
+          <div class="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
+            <div>
+              <h3 class="text-xl font-black text-[var(--text-main)] flex items-center gap-2">
+                <span>🎟 Select Your Parking Slot</span>
+                <span class="text-xs theme-bg-light theme-accent font-bold px-3 py-1 rounded-full">Theatre Seat Grid</span>
+              </h3>
+              <p class="text-xs text-[var(--text-muted)] mt-1">Click an available slot on the seat grid layout below.</p>
+            </div>
+            <div class="flex items-center space-x-4 text-xs font-bold">
+              <span class="flex items-center gap-2"><span class="w-4 h-4 rounded-lg border-2 border-slate-300 bg-white"></span> Available</span>
+              <span class="flex items-center gap-2"><span class="w-4 h-4 rounded-lg theme-bg-accent"></span> Selected</span>
+              <span class="flex items-center gap-2"><span class="w-4 h-4 rounded-lg bg-slate-200 border border-slate-300"></span> Occupied</span>
+            </div>
+          </div>
+
+          <!-- THEATRE SCREEN BAR -->
+          <div class="bg-slate-900 text-white rounded-2xl py-3 text-center mb-8 shadow-inner">
+            <span class="text-xs font-black tracking-widest uppercase text-white/80">🚗 PARKING ENTRANCE & MAIN DRIVEWAY (SCREEN THIS WAY)</span>
+          </div>
+
+          <!-- SEAT GRID LAYOUT -->
+          <div class="space-y-6 max-w-3xl mx-auto">
+            
+            <!-- ROW A -->
+            <div>
+              <span class="text-xs font-black text-[var(--text-muted)] uppercase tracking-wider block mb-3">ROW A — CAR PARKING BAY</span>
+              <div class="grid grid-cols-4 gap-4">
+                <button onclick="selectSeatSlot(1, 'CAR', 10.0)" id="seat-1" class="seat-available p-5 rounded-2xl font-black text-center transition-all">
+                  <span class="block text-lg">A1</span>
+                  <span class="text-[10px] font-semibold block mt-1">Space #1 (CAR)</span>
+                </button>
+                <button onclick="selectSeatSlot(2, 'CAR', 20.0)" id="seat-2" class="seat-available p-5 rounded-2xl font-black text-center transition-all">
+                  <span class="block text-lg">A2</span>
+                  <span class="text-[10px] font-semibold block mt-1">Space #2 (CAR)</span>
+                </button>
+                <button onclick="selectSeatSlot(6, 'CAR', 12.0)" id="seat-6" class="seat-available p-5 rounded-2xl font-black text-center transition-all">
+                  <span class="block text-lg">A3</span>
+                  <span class="text-[10px] font-semibold block mt-1">Space #6 (CAR)</span>
+                </button>
+                <div class="seat-occupied p-5 rounded-2xl font-black text-center">
+                  <span class="block text-lg">A4</span>
+                  <span class="text-[10px] block mt-1">Occupied</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- ROW B -->
+            <div>
+              <span class="text-xs font-black text-[var(--text-muted)] uppercase tracking-wider block mb-3">ROW B — BIKE & TWO-WHEELER BAY</span>
+              <div class="grid grid-cols-4 gap-4">
+                <button onclick="selectSeatSlot(3, 'BIKE', 5.0)" id="seat-3" class="seat-available p-5 rounded-2xl font-black text-center transition-all">
+                  <span class="block text-lg">B1</span>
+                  <span class="text-[10px] font-semibold block mt-1">Space #3 (BIKE)</span>
+                </button>
+                <button onclick="selectSeatSlot(4, 'BIKE', 15.0)" id="seat-4" class="seat-available p-5 rounded-2xl font-black text-center transition-all">
+                  <span class="block text-lg">B2</span>
+                  <span class="text-[10px] font-semibold block mt-1">Space #4 (BIKE)</span>
+                </button>
+                <button onclick="selectSeatSlot(7, 'BIKE', 8.0)" id="seat-7" class="seat-available p-5 rounded-2xl font-black text-center transition-all">
+                  <span class="block text-lg">B3</span>
+                  <span class="text-[10px] font-semibold block mt-1">Space #7 (BIKE)</span>
+                </button>
+                <div class="seat-occupied p-5 rounded-2xl font-black text-center">
+                  <span class="block text-lg">B4</span>
+                  <span class="text-[10px] block mt-1">Reserved</span>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- ACTIONS -->
+          <div class="mt-8 pt-6 border-t border-slate-100 flex items-center justify-between">
+            <div>
+              <span class="text-xs text-[var(--text-muted)] font-bold block">SELECTED SLOT:</span>
+              <strong id="selected-seat-summary" class="text-lg font-black text-[var(--text-main)]">None Selected</strong>
+            </div>
+
+            <div class="flex gap-3">
+              <button onclick="goToStep(1)" class="px-5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Back</button>
+              <button onclick="proceedToPriceStep()" id="btn-to-price" disabled class="px-6 py-3 rounded-xl bg-slate-300 text-slate-500 font-extrabold text-sm cursor-not-allowed transition-all">
+                Proceed to Price Details ➔
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- STEP 3: PRICE DETAILS & DURATION BREAKDOWN -->
+      <div id="driver-step-3" class="hidden space-y-6 max-w-2xl mx-auto">
+        <div class="theme-card rounded-3xl p-8 border border-slate-200 shadow-sm">
+          
+          <h3 class="text-xl font-black text-[var(--text-main)] border-b border-slate-100 pb-4 mb-6">
+            💳 Pricing & Duration Breakdown
+          </h3>
+
+          <div class="space-y-4 text-sm">
+            <div class="flex justify-between py-2 border-b border-slate-50">
+              <span class="text-[var(--text-muted)] font-medium">Selected Slot</span>
+              <strong id="price-slot-name" class="text-[var(--text-main)]">Space #1</strong>
+            </div>
+
+            <div class="flex justify-between py-2 border-b border-slate-50">
+              <span class="text-[var(--text-muted)] font-medium">Hourly Base Rate</span>
+              <strong id="price-hourly-rate" class="text-[var(--text-main)]">Rs. 40.00 / hour</strong>
+            </div>
+
+            <!-- Duration Selector -->
+            <div class="py-3">
+              <label class="block text-xs font-bold text-[var(--text-main)] uppercase mb-2">Select Duration (Hours):</label>
+              <select id="duration-picker" onchange="updatePriceCalculation()" class="w-full px-4 py-3 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:outline-none">
+                <option value="1">1 Hour (Rs. 40.00)</option>
+                <option value="2" selected>2 Hours (Rs. 80.00)</option>
+                <option value="3">3 Hours (Rs. 120.00)</option>
+                <option value="5">5 Hours (Rs. 200.00)</option>
+              </select>
+            </div>
+
+            <!-- Total Amount Card -->
+            <div class="theme-bg-light theme-border-accent border rounded-2xl p-5 text-center mt-6">
+              <span class="text-xs font-bold text-[var(--text-muted)] uppercase block">Total Payable Amount</span>
+              <strong id="final-calculated-total" class="text-4xl font-black theme-accent mt-1 inline-block">Rs. 80.00</strong>
+            </div>
+          </div>
+
+          <!-- Actions -->
+          <div class="mt-8 flex justify-between gap-3">
+            <button onclick="goToStep(2)" class="px-5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Back</button>
+            <button onclick="goToStep(4)" class="px-6 py-3 rounded-xl theme-gradient text-white font-extrabold text-sm shadow-md">
+              Proceed to Scan & Pay Gateway ➔
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- STEP 4: SCAN & PAY PAYMENT GATEWAY -->
+      <div id="driver-step-4" class="hidden space-y-6 max-w-xl mx-auto">
+        <div class="theme-card rounded-3xl p-8 border-2 theme-border-accent shadow-xl text-center">
+          
+          <div class="w-12 h-12 theme-gradient text-white rounded-2xl flex items-center justify-center font-black text-xl mx-auto mb-3">
+            💳
+          </div>
+          <h3 class="text-xl font-black text-[var(--text-main)]">ValetPulse Scan & Pay Gateway</h3>
+          <p class="text-xs text-[var(--text-muted)] mt-1">Scan QR code using GPay, PhonePe, Paytm, or BHIM</p>
+
+          <div class="bg-slate-900 text-white rounded-2xl p-5 my-6 shadow-inner">
+            <p class="text-xs font-bold text-slate-300 mb-3">Instant Scan & Pay QR Code</p>
+            
+            <div class="bg-white p-3 rounded-2xl inline-block shadow-md">
+              <svg class="w-40 h-40" viewBox="0 0 100 100">
+                <rect x="0" y="0" width="30" height="30" fill="#D90429"/>
+                <rect x="5" y="5" width="20" height="20" fill="white"/>
+                <rect x="10" y="10" width="10" height="10" fill="#D90429"/>
+                <rect x="70" y="0" width="30" height="30" fill="#D90429"/>
+                <rect x="75" y="5" width="20" height="20" fill="white"/>
+                <rect x="80" y="10" width="10" height="10" fill="#D90429"/>
+                <rect x="0" y="70" width="30" height="30" fill="#D90429"/>
+                <rect x="5" y="75" width="20" height="20" fill="white"/>
+                <rect x="10" y="80" width="10" height="10" fill="#D90429"/>
+                <rect x="35" y="35" width="30" height="30" fill="#D90429" rx="4"/>
+                <text x="50" y="54" font-size="12" font-weight="900" fill="white" text-anchor="middle">VP</text>
+              </svg>
+            </div>
+
+            <p class="text-xs font-mono text-red-300 mt-2">UPI ID: valetpulse@upi</p>
+            <p class="text-sm font-black text-white mt-1">Amount: <span id="pay-gateway-amount">Rs. 80.00</span></p>
+          </div>
+
+          <div class="flex gap-3">
+            <button onclick="goToStep(3)" class="w-1/2 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Back</button>
+            <button onclick="confirmPaymentAndFinish()" class="w-1/2 py-3 rounded-xl theme-gradient text-white font-extrabold text-sm shadow-md">
+              Confirm & Pay Now ✓
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- STEP 5: TICKET & DIJKSTRA NAVIGATION ROUTE -->
+      <div id="driver-step-5" class="hidden space-y-8">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          
+          <div class="lg:col-span-2 theme-card rounded-3xl p-6 border border-slate-200 shadow-sm">
+            <h3 class="text-lg font-bold text-[var(--text-main)] mb-4 flex items-center justify-between">
+              <span>🧭 Dijkstra Shortest Path Navigation</span>
+              <span class="text-xs bg-emerald-100 text-emerald-800 font-bold px-3 py-1 rounded-full">ACTIVE ROUTE</span>
+            </h3>
+
+            <div class="relative bg-slate-900 rounded-2xl p-4 overflow-hidden shadow-inner">
+              <canvas id="navCanvas" width="700" height="320" class="w-full h-auto block rounded-lg"></canvas>
+            </div>
+          </div>
+
+          <div class="theme-card rounded-3xl p-6 border-2 border-emerald-500 shadow-xl">
+            <div class="text-center border-b border-dashed border-slate-300 pb-4 mb-4">
+              <div class="w-10 h-10 bg-emerald-500 text-white rounded-full flex items-center justify-center font-bold text-lg mx-auto mb-2">✓</div>
+              <h4 class="font-black text-[var(--text-main)] text-lg">BOOKING CONFIRMED</h4>
+              <p class="text-xs text-emerald-600 font-bold">ValetPulse Payment Verified</p>
+            </div>
+
+            <div class="space-y-2 text-xs font-mono">
+              <div class="flex justify-between"><span class="text-[var(--text-muted)]">Bill No:</span><strong id="final-rcpt-no">BILL-0089</strong></div>
+              <div class="flex justify-between"><span class="text-[var(--text-muted)]">Slot:</span><strong id="final-rcpt-slot">Space #1</strong></div>
+              <div class="flex justify-between"><span class="text-[var(--text-muted)]">Txn ID:</span><strong class="text-emerald-600">TXN-89201920</strong></div>
+              <div class="flex justify-between text-sm pt-2 border-t border-slate-200"><span class="font-bold text-[var(--text-main)]">Total Paid:</span><strong id="final-rcpt-total" class="text-emerald-600">Rs. 80.00</strong></div>
+            </div>
+
+            <button onclick="goToStep(1)" class="w-full mt-6 theme-gradient text-white font-bold text-xs py-3 rounded-xl">Book Another Slot</button>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+
+    <!-- SIDE 2: ADMIN & EMERGENCY SECURITY CONTROL CENTER -->
+    <div id="portal-admin" class="hidden space-y-8">
+      <div class="theme-card rounded-3xl p-8 border-2 theme-border-accent shadow-xl">
+        <h3 class="text-xl font-black text-[var(--text-main)] mb-4">🚨 ValetPulse Security & Overstay Monitor</h3>
+        <p class="text-xs text-[var(--text-muted)] mb-6">Admin control center for emergency verification and police dispatch hotline.</p>
+
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="bg-slate-50 text-[var(--text-muted)] text-xs font-bold uppercase border-b border-slate-200">
+              <th class="p-3">Vehicle Plate</th>
+              <th class="p-3">Slot Location</th>
+              <th class="p-3">Overstay Duration</th>
+              <th class="p-3 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="theme-bg-light">
+              <td class="p-3 font-bold text-[var(--text-main)]">TN01AB1234</td>
+              <td class="p-3">Lot A - Space #1</td>
+              <td class="p-3 theme-accent font-bold">10 mins past due</td>
+              <td class="p-3 text-right space-x-2">
+                <button onclick="alert('[✓] OTP Verification Sent')" class="bg-slate-900 text-white font-bold text-xs px-3 py-1.5 rounded-lg">2-Step Verify</button>
+                <button onclick="alert('[🚨] Police Hotline 112 Dispatched!')" class="theme-bg-accent text-white font-bold text-xs px-3 py-1.5 rounded-lg">Police 112 Alert</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    let currentStep = 1;
+    let selectedSlotId = null;
+    let selectedSlotType = 'CAR';
+    let selectedSlotRate = 40.0;
+    let selectedSlotDist = 10.0;
+
+    // THEME SWITCHER ENGINE
+    function changeTheme(themeClass) {
+      document.documentElement.className = themeClass;
+      drawCanvas();
+    }
+
+    function switchSide(side) {
+      const pDriver = document.getElementById('portal-driver');
+      const pAdmin = document.getElementById('portal-admin');
+      const btnDriver = document.getElementById('btn-side-driver');
+      const btnAdmin = document.getElementById('btn-side-admin');
+
+      if (side === 'driver') {
+        pDriver.classList.remove('hidden');
+        pAdmin.classList.add('hidden');
+        btnDriver.className = "flex items-center space-x-2 px-4 py-2 rounded-xl font-bold text-xs bg-white theme-accent shadow-sm";
+        btnAdmin.className = "flex items-center space-x-2 px-4 py-2 rounded-xl font-bold text-xs text-slate-600 hover:text-slate-900";
+      } else {
+        pDriver.classList.add('hidden');
+        pAdmin.classList.remove('hidden');
+        btnAdmin.className = "flex items-center space-x-2 px-4 py-2 rounded-xl font-bold text-xs bg-white theme-accent shadow-sm";
+        btnDriver.className = "flex items-center space-x-2 px-4 py-2 rounded-xl font-bold text-xs text-slate-600 hover:text-slate-900";
+      }
+    }
+
+    function goToStep(step) {
+      currentStep = step;
+      for (let i = 1; i <= 5; i++) {
+        const stepEl = document.getElementById(`driver-step-${i}`);
+        const indEl = document.getElementById(`step-indicator-${i}`);
+        
+        if (i === step) {
+          stepEl.classList.remove('hidden');
+          indEl.className = "p-3 rounded-2xl theme-bg-light theme-accent theme-border-accent border-2";
+        } else {
+          stepEl.classList.add('hidden');
+          indEl.className = "p-3 rounded-2xl bg-slate-50 text-slate-400 border border-slate-100";
+        }
+      }
+      if (step === 5) drawCanvas();
+    }
+
+    function selectSeatSlot(id, type, dist) {
+      selectedSlotId = id;
+      selectedSlotType = type;
+      selectedSlotDist = dist;
+      selectedSlotRate = type === 'CAR' ? 40.0 : (type === 'BIKE' ? 20.0 : 80.0);
+
+      for (let i = 1; i <= 7; i++) {
+        const el = document.getElementById(`seat-${i}`);
+        if (el) el.classList.remove('seat-selected');
+      }
+
+      const target = document.getElementById(`seat-${id}`);
+      if (target) target.classList.add('seat-selected');
+
+      document.getElementById('selected-seat-summary').innerText = `Space #${id} (${type}) — ${dist}m away`;
+      const btn = document.getElementById('btn-to-price');
+      btn.disabled = false;
+      btn.className = "px-6 py-3 rounded-xl theme-gradient text-white font-extrabold text-sm shadow-md cursor-pointer";
+    }
+
+    function quickAssignMinHeap() {
+      selectSeatSlot(1, 'CAR', 10.0);
+      goToStep(2);
+    }
+
+    function proceedToPriceStep() {
+      if (!selectedSlotId) return;
+      document.getElementById('price-slot-name').innerText = `Space #${selectedSlotId}`;
+      document.getElementById('price-hourly-rate').innerText = `Rs. ${selectedSlotRate.toFixed(2)} / hour`;
+      updatePriceCalculation();
+      goToStep(3);
+    }
+
+    function updatePriceCalculation() {
+      const hours = parseInt(document.getElementById('duration-picker').value);
+      const total = hours * selectedSlotRate;
+      document.getElementById('final-calculated-total').innerText = `Rs. ${total.toFixed(2)}`;
+      document.getElementById('pay-gateway-amount').innerText = `Rs. ${total.toFixed(2)}`;
+      document.getElementById('final-rcpt-total').innerText = `Rs. ${total.toFixed(2)}`;
+    }
+
+    function confirmPaymentAndFinish() {
+      document.getElementById('final-rcpt-no').innerText = 'BILL-00' + Math.floor(10 + Math.random() * 90);
+      document.getElementById('final-rcpt-slot').innerText = `Space #${selectedSlotId}`;
+      goToStep(5);
+    }
+
+    function drawCanvas() {
+      const canvas = document.getElementById('navCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const nodes = {
+        0: { x: 50, y: 160, label: 'Entrance' },
+        100: { x: 250, y: 160, label: 'Junction A' },
+        1: { x: 450, y: 80, label: '#1 CAR (Target)' }
+      };
+
+      ctx.beginPath();
+      ctx.moveTo(nodes[0].x, nodes[0].y);
+      ctx.lineTo(nodes[100].x, nodes[100].y);
+      ctx.lineTo(nodes[1].x, nodes[1].y);
+      ctx.strokeStyle = '#EF233C';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+
+      Object.keys(nodes).forEach(id => {
+        const n = nodes[id];
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, 10, 0, Math.PI * 2);
+        ctx.fillStyle = '#EF233C';
+        ctx.fill();
+
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '11px Inter, sans-serif';
+        ctx.fillText(n.label, n.x - 20, n.y - 15);
+      });
+    }
+  </script>
+</body>
+</html>
