@@ -30,6 +30,7 @@ public class ValetPulseCaptainGUI extends JFrame {
     private final BillingService     billing     = new BillingService();
     private final SecurityService    security    = new SecurityService();
     private final DatabaseManager    db          = new DatabaseManager();
+    private ParkingSite              parkingSite;
 
     // High Contrast Theme Palette
     static final Color BG_DARK      = new Color(0x0F, 0x17, 0x2A); // Slate 900
@@ -55,6 +56,7 @@ public class ValetPulseCaptainGUI extends JFrame {
     private JTextArea         captainLogArea;
     private JLabel            activeCountLbl;
     private JLabel            revenueTotalLbl;
+    private JLabel            siteDetailsLbl;
 
     public ValetPulseCaptainGUI() {
         super("ValetPulse Captain — Admin & Security Control Console");
@@ -63,6 +65,8 @@ public class ValetPulseCaptainGUI extends JFrame {
         setMinimumSize(new Dimension(920, 620));
         setLocationRelativeTo(null);
 
+        parkingSite = db.loadParkingSite();
+        if (parkingSite == null) parkingSite = runFirstLaunchSetup();
         initCaptainData();
 
         JPanel root = new JPanel(new BorderLayout());
@@ -74,7 +78,8 @@ public class ValetPulseCaptainGUI extends JFrame {
         header.setPreferredSize(new Dimension(0, 66));
         header.setBorder(new EmptyBorder(10, 24, 10, 24));
 
-        JLabel titleLbl = new JLabel("🛡 ValetPulse Captain Console");
+        JLabel titleLbl = new JLabel("🛡 ValetPulse Captain Console" +
+                (parkingSite == null ? "" : " — " + parkingSite.getName()));
         titleLbl.setFont(TITLE_FONT);
         titleLbl.setForeground(ACCENT_RED);
 
@@ -106,12 +111,21 @@ public class ValetPulseCaptainGUI extends JFrame {
         revenueTotalLbl.setForeground(TEXT_MUTED);
         revenueTotalLbl.setAlignmentX(LEFT_ALIGNMENT);
 
+        siteDetailsLbl = new JLabel(parkingSite == null ? "Parking setup required"
+                : "Captain: " + parkingSite.getAdminName() + " — " + parkingSite.getLocation());
+        siteDetailsLbl.setFont(BODY_FONT);
+        siteDetailsLbl.setForeground(TEXT_MUTED);
+        siteDetailsLbl.setAlignmentX(LEFT_ALIGNMENT);
+
         side.add(activeCountLbl);
         side.add(Box.createVerticalStrut(4));
         side.add(revenueTotalLbl);
+        side.add(Box.createVerticalStrut(10));
+        side.add(siteDetailsLbl);
         side.add(Box.createVerticalStrut(24));
 
         String[] captainActs = {
+            "⚙ Configure Parking",
             "🔄 Sync Live Drivers",
             "📱 Send 2-Hr Timed SMS",
             "🔑 2-Step OTP Verification",
@@ -250,16 +264,10 @@ public class ValetPulseCaptainGUI extends JFrame {
         var bills = db.loadBills();
         bills.forEach(billing::addBill);
 
-        // Seed 4x10 Cinema Slots in Parking Service
-        parking.addLot("Lot A", "Main Gate");
-        parking.addLot("Lot B", "Side Gate");
-        parking.addSpace(1, "CAR", 10.0);
-        parking.addSpace(1, "CAR", 20.0);
-        parking.addSpace(1, "BIKE", 5.0);
-        parking.addSpace(1, "BIKE", 15.0);
-        parking.addSpace(2, "CAR", 12.0);
-        parking.addSpace(2, "BIKE", 8.0);
-        parking.restoreParkingSessions(db.loadParkingSessions());
+        if (parkingSite != null) {
+            parking.configureSite(parkingSite);
+            parking.restoreParkingSessions(db.loadParkingSessions());
+        }
     }
 
     /**
@@ -268,6 +276,14 @@ public class ValetPulseCaptainGUI extends JFrame {
      * instantly appears on Captain App screen!
      */
     private void refreshLiveDriversTable() {
+        ParkingSite storedSite = db.loadParkingSite();
+        if (storedSite != null && (parkingSite == null || !storedSite.toString().equals(parkingSite.toString()))) {
+            parkingSite = storedSite;
+            parking.configureSite(parkingSite);
+            if (siteDetailsLbl != null) {
+                siteDetailsLbl.setText("Captain: " + parkingSite.getAdminName() + " — " + parkingSite.getLocation());
+            }
+        }
         var loadedUsers = db.loadUsers();
         if (!loadedUsers.isEmpty()) auth.setUserStore(loadedUsers);
         billing.setBills(db.loadBills());
@@ -374,7 +390,10 @@ public class ValetPulseCaptainGUI extends JFrame {
     }
 
     private void handleCaptainAction(String action) {
-        if (action.startsWith("🔄")) {
+        if (action.startsWith("⚙")) {
+            configureParkingSite();
+
+        } else if (action.startsWith("🔄")) {
             refreshLiveDriversTable();
             cLog("Live sync executed. Active sessions updated.");
 
@@ -392,6 +411,76 @@ public class ValetPulseCaptainGUI extends JFrame {
 
         } else if (action.startsWith("📊")) {
             exportRevenueReport();
+        }
+    }
+
+    /** First launch asks the mall/complex administrator to define its parking station. */
+    private ParkingSite runFirstLaunchSetup() {
+        JOptionPane.showMessageDialog(this,
+                "Welcome to ValetPulse Captain.\n\nSet up this mall or parking complex before drivers can allocate slots.",
+                "First-time Captain setup", JOptionPane.INFORMATION_MESSAGE);
+        return collectParkingSite();
+    }
+
+    private void configureParkingSite() {
+        if (!parking.getLots().isEmpty()) {
+            for (ParkingLot lot : parking.getLots()) {
+                for (ParkingSpace space : lot.getSpaces()) {
+                    if (!space.isFree()) {
+                        JOptionPane.showMessageDialog(this,
+                                "Finish or clear all active sessions before changing parking capacity.",
+                                "Parking configuration", JOptionPane.WARNING_MESSAGE);
+                        return;
+                    }
+                }
+            }
+        }
+        ParkingSite replacement = collectParkingSite();
+        if (replacement == null) return;
+        parkingSite = replacement;
+        db.saveParkingSite(parkingSite);
+        parking.configureSite(parkingSite);
+        db.saveParkingSessions(parking.getLots());
+        siteDetailsLbl.setText("Captain: " + parkingSite.getAdminName() + " — " + parkingSite.getLocation());
+        refreshLiveDriversTable();
+        cLog("Parking profile saved: " + parkingSite + " | Cars: " + parkingSite.getCarSlots()
+                + " | Bikes: " + parkingSite.getBikeSlots());
+    }
+
+    private ParkingSite collectParkingSite() {
+        String name = requiredInput("Mall / parking complex name:");
+        String location = requiredInput("Location or address:");
+        String adminName = requiredInput("Captain / admin name:");
+        String adminPhone = requiredInput("Captain / admin phone:");
+        Integer carSlots = slotCount("Number of CAR slots:");
+        Integer bikeSlots = slotCount("Number of BIKE slots:");
+        if (name == null || location == null || adminName == null || adminPhone == null
+                || carSlots == null || bikeSlots == null || carSlots + bikeSlots == 0) {
+            JOptionPane.showMessageDialog(this, "Setup was not saved. Enter at least one parking slot.",
+                    "Parking setup", JOptionPane.WARNING_MESSAGE);
+            return null;
+        }
+        if (name.contains("|") || location.contains("|") || adminName.contains("|") || adminPhone.contains("|")) {
+            JOptionPane.showMessageDialog(this, "The | character is not allowed in setup fields.",
+                    "Parking setup", JOptionPane.WARNING_MESSAGE);
+            return null;
+        }
+        return new ParkingSite(name, location, adminName, adminPhone, carSlots, bikeSlots);
+    }
+
+    private String requiredInput(String prompt) {
+        String value = JOptionPane.showInputDialog(this, prompt);
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private Integer slotCount(String prompt) {
+        String value = JOptionPane.showInputDialog(this, prompt, "0");
+        if (value == null) return null;
+        try {
+            int count = Integer.parseInt(value.trim());
+            return count >= 0 ? count : null;
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 

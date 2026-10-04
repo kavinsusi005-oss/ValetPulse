@@ -6,6 +6,7 @@ import model.Bill;
 import model.ParkingLot;
 import model.ParkingSpace;
 import model.ParkingSession;
+import model.ParkingSite;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +33,7 @@ public class DatabaseManager {
     private static final String RESERVATIONS_FILE = DATA_DIR + "/reservations.txt";
     private static final String BILLS_FILE = DATA_DIR + "/bills.txt";
     private static final String PARKING_SESSIONS_FILE = DATA_DIR + "/parking_sessions.txt";
+    private static final String PARKING_SITE_FILE = DATA_DIR + "/parking_site.txt";
 
     public void ensureDataDir() {
         File dir = new File(DATA_DIR);
@@ -47,7 +49,7 @@ public class DatabaseManager {
         Path sharedDir = Path.of(DATA_DIR).toAbsolutePath().normalize();
         if (legacyDir.equals(sharedDir)) return;
 
-        String[] fileNames = {"users.txt", "reservations.txt", "bills.txt", "parking_sessions.txt"};
+        String[] fileNames = {"users.txt", "reservations.txt", "bills.txt", "parking_sessions.txt", "parking_site.txt"};
         for (String fileName : fileNames) {
             Path source = legacyDir.resolve(fileName);
             Path target = sharedDir.resolve(fileName);
@@ -203,6 +205,40 @@ public class DatabaseManager {
             System.out.println("  [!] Error loading reservations: " + e.getMessage());
         }
         return reservations;
+    }
+
+    // ─────────────────────── PARKING SITE PROFILE ───────────────────────
+
+    /** Saves the mall/complex profile configured by the Captain on first launch. */
+    public void saveParkingSite(ParkingSite site) {
+        ensureDataDir();
+        try (PrintWriter out = new PrintWriter(new FileWriter(PARKING_SITE_FILE))) {
+            // Format: name|location|adminName|adminPhone|carSlots|bikeSlots
+            out.println(site.getName() + "|" + site.getLocation() + "|" +
+                    site.getAdminName() + "|" + site.getAdminPhone() + "|" +
+                    site.getCarSlots() + "|" + site.getBikeSlots());
+        } catch (IOException e) {
+            System.out.println("  [!] Error saving parking site: " + e.getMessage());
+        }
+    }
+
+    /** Returns null until a Captain has completed the first-launch setup. */
+    public ParkingSite loadParkingSite() {
+        ensureDataDir();
+        File file = new File(PARKING_SITE_FILE);
+        if (!file.exists()) return null;
+
+        try (BufferedReader br = new BufferedReader(new FileReader(file))) {
+            String line = br.readLine();
+            if (line == null) return null;
+            String[] p = line.split("\\|", -1);
+            if (p.length != 6) return null;
+            return new ParkingSite(p[0], p[1], p[2], p[3],
+                    Integer.parseInt(p[4]), Integer.parseInt(p[5]));
+        } catch (IOException | IllegalArgumentException e) {
+            System.out.println("  [!] Error loading parking site: " + e.getMessage());
+            return null;
+        }
     }
 
     // ─────────────────────── LIVE PARKING SESSIONS ───────────────────────

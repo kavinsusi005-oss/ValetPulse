@@ -4,6 +4,7 @@ import model.ParkingLot;
 import model.ParkingSpace;
 import model.ParkingSpace.Status;
 import model.ParkingSession;
+import model.ParkingSite;
 import model.Vehicle;
 
 import java.util.ArrayList;
@@ -28,6 +29,22 @@ public class ParkingService {
 
     private int nextLotId   = 1;
     private int nextSpaceId = 1;
+
+    /** Builds the site capacity selected during the Captain's first-launch setup. */
+    public void configureSite(ParkingSite site) {
+        lots.clear();
+        availableSpaces.clear();
+        nextLotId = 1;
+        nextSpaceId = 1;
+
+        ParkingLot lot = addLot(site.getName(), site.getLocation());
+        for (int i = 0; i < site.getCarSlots(); i++) {
+            addSpace(lot.getId(), "CAR", 10.0 + (i * 5.0));
+        }
+        for (int i = 0; i < site.getBikeSlots(); i++) {
+            addSpace(lot.getId(), "BIKE", 5.0 + (i * 4.0));
+        }
+    }
 
     /** Admin: add a new parking lot */
     public ParkingLot addLot(String name, String location) {

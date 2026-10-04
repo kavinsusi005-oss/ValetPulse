@@ -35,6 +35,7 @@ public class ValetPulseGUI extends JFrame {
     private final DatabaseManager    db          = new DatabaseManager();
     private       Graph              lotGraph;
     private       User               currentUser = null;
+    private       ParkingSite        selectedSite;
 
     // ── Brand Colours ─────────────────────────────────────────────────────
     static final Color RED       = new Color(0xD90429);
@@ -107,39 +108,8 @@ public class ValetPulseGUI extends JFrame {
         var reservations = db.loadReservations();
         if (!reservations.isEmpty()) reservation.setReservations(reservations);
 
-        // Seed parking lots & spaces
-        parking.addLot("Lot A", "Block 1 - Main Gate");
-        parking.addLot("Lot B", "Block 2 - Side Gate");
-        parking.addSpace(1, "CAR",  10.0);
-        parking.addSpace(1, "CAR",  20.0);
-        parking.addSpace(1, "BIKE",  5.0);
-        parking.addSpace(1, "BIKE", 15.0);
-        parking.addSpace(2, "CAR",  12.0);
-        parking.addSpace(2, "BIKE",  8.0);
-
-        // Build navigation graph
-        lotGraph = new Graph();
-        lotGraph.addNode(0,   "Main Entrance");
-        lotGraph.addNode(100, "Junction A");
-        lotGraph.addNode(200, "Junction B");
-        lotGraph.addEdge(0,   100, 5.0);
-        lotGraph.addEdge(0,   200, 7.0);
-        lotGraph.addNode(1, "Space #1 (CAR)");
-        lotGraph.addNode(2, "Space #2 (CAR)");
-        lotGraph.addNode(3, "Space #3 (BIKE)");
-        lotGraph.addNode(4, "Space #4 (BIKE)");
-        lotGraph.addEdge(100, 1, 5.0);
-        lotGraph.addEdge(100, 2, 15.0);
-        lotGraph.addEdge(100, 3, 2.0);
-        lotGraph.addEdge(100, 4, 10.0);
-        lotGraph.addNode(5, "Space #5 (CAR)");
-        lotGraph.addNode(6, "Space #6 (BIKE)");
-        lotGraph.addEdge(200, 5, 5.0);
-        lotGraph.addEdge(200, 6, 1.0);
-        lotGraph.addEdge(100, 200, 8.0);
-
-        // Reconcile slots with allocations made by the Captain/other Driver app.
-        parking.restoreParkingSessions(db.loadParkingSessions());
+        selectedSite = db.loadParkingSite();
+        if (selectedSite != null) configureSelectedSite(selectedSite);
     }
 
     private void persist() {
@@ -147,6 +117,41 @@ public class ValetPulseGUI extends JFrame {
         db.saveBills(billing.getAllBills());
         db.saveReservations(reservation.getAllReservations());
         db.saveParkingSessions(parking.getLots());
+    }
+
+    /** Builds the Driver portal from the site capacity created in Captain. */
+    private void configureSelectedSite(ParkingSite site) {
+        selectedSite = site;
+        parking.configureSite(site);
+        parking.restoreParkingSessions(db.loadParkingSessions());
+
+        lotGraph = new Graph();
+        lotGraph.addNode(0, "Entrance — " + site.getName());
+        lotGraph.addNode(100, "Parking Junction");
+        lotGraph.addEdge(0, 100, 5.0);
+        for (ParkingLot lot : parking.getLots()) {
+            for (ParkingSpace space : lot.getSpaces()) {
+                lotGraph.addNode(space.getId(), "Space #" + space.getId() + " (" + space.getType() + ")");
+                lotGraph.addEdge(100, space.getId(), Math.max(1.0, space.getDistanceFromEntrance() - 5.0));
+            }
+        }
+    }
+
+    /** Lets a driver choose the parking destination published by Captain. */
+    private boolean chooseParkingDestination() {
+        ParkingSite available = db.loadParkingSite();
+        if (available == null) {
+            warn("No parking destination is available yet.\n\nOpen ValetPulse Captain first and complete the mall/parking setup.");
+            return false;
+        }
+        String[] options = {available.getName() + " — " + available.getLocation()
+                + " (" + available.getCarSlots() + " car, " + available.getBikeSlots() + " bike slots)"};
+        int choice = JOptionPane.showOptionDialog(this,
+                "Choose your parking destination:", "Available ValetPulse Parking",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
+        if (choice < 0) return false;
+        configureSelectedSite(available);
+        return true;
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -199,6 +204,7 @@ public class ValetPulseGUI extends JFrame {
             if (found.getRole() == Role.ADMIN) {
                 refreshAdminView(); cards.show(root, "ADMIN");
             } else {
+                if (!chooseParkingDestination()) return;
                 refreshDriverView(); cards.show(root, "DRIVER");
             }
         });
@@ -340,9 +346,15 @@ public class ValetPulseGUI extends JFrame {
 
     private void refreshDriverView() {
         if (currentUser == null) return;
-        parking.restoreParkingSessions(db.loadParkingSessions());
+        ParkingSite available = db.loadParkingSite();
+        if (available == null) return;
+        if (selectedSite == null || !available.toString().equals(selectedSite.toString())) {
+            configureSelectedSite(available);
+        } else {
+            parking.restoreParkingSessions(db.loadParkingSessions());
+        }
         driverWelcomeLbl.setText("  " + currentUser.getUsername()
-            + "  |  " + currentUser.getVehiclePlate() + "  ");
+            + "  |  " + currentUser.getVehiclePlate() + "  |  " + selectedSite.getName() + "  ");
         refreshDriverTable();
         dLog("> Welcome, " + currentUser.getUsername() + "! Session started.");
     }
@@ -378,6 +390,7 @@ public class ValetPulseGUI extends JFrame {
 
     private void quickAssign(String type) {
         try {
+            if (selectedSite == null && !chooseParkingDestination()) return;
             // Always allocate against the latest shared snapshot, not stale local memory.
             parking.restoreParkingSessions(db.loadParkingSessions());
             Vehicle v = new Vehicle(currentUser.getVehiclePlate(),
@@ -391,12 +404,13 @@ public class ValetPulseGUI extends JFrame {
                 ? nav.path.toString().replace("[","").replace("]","").replace(",", " →")
                 : "N/A";
 
-            dLog("> Assigned Space #" + s.getId() + " (" + type + ") — " + s.getDistanceFromEntrance() + "m");
+            dLog("> " + selectedSite.getName() + ": assigned Space #" + s.getId()
+                    + " (" + type + ") — " + s.getDistanceFromEntrance() + "m");
             dLog("> Route: " + route);
             refreshDriverTable();
             persist();
 
-            info("Space #" + s.getId() + " assigned!\n\n"
+            info(selectedSite.getName() + " — Space #" + s.getId() + " assigned!\n\n"
                + "Type     : " + type + "\n"
                + "Distance : " + s.getDistanceFromEntrance() + "m\n\n"
                + "Route:\n" + route);
