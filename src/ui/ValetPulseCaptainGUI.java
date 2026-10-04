@@ -1,9 +1,7 @@
 package ui;
 
 import model.*;
-import model.User.Role;
 import service.*;
-import service.SecurityService.OverstayIncident;
 import db.DatabaseManager;
 
 import javax.swing.*;
@@ -14,18 +12,10 @@ import java.awt.event.*;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.List;
 
 /**
- * ValetPulse Captain Application (Admin & Security Portal)
- * Dedicated administration console for parking lot operators and security officers.
- * 
- * Features:
- *  - Real-time Active Driver Tracking (stores logged-in driver info while parked).
- *  - Auto-Erase on Departure (clears active tracking data as soon as driver leaves slot).
- *  - Timed SMS Warning Dispatch before 2-hour departure limit.
- *  - 2-Step OTP Emergency Verification.
- *  - 🚨 Automated Police Hotline 112 Emergency Dispatch.
+ * ValetPulse Captain Application (Admin & Security Control Center)
+ * Modern, High-Contrast User-Friendly GUI Desktop Application
  */
 public class ValetPulseCaptainGUI extends JFrame {
 
@@ -36,19 +26,22 @@ public class ValetPulseCaptainGUI extends JFrame {
     private final SecurityService    security    = new SecurityService();
     private final DatabaseManager    db          = new DatabaseManager();
 
-    // Brand Colours (Dark Cyber Cyberpunk Theme for Captain App)
-    static final Color CAPTAIN_DARK = new Color(0x0F172A);
-    static final Color CAPTAIN_CARD = new Color(0x1E293B);
-    static final Color CAPTAIN_RED  = new Color(0xEF233C);
-    static final Color CAPTAIN_AMBER= new Color(0xF59E0B);
-    static final Color CAPTAIN_GREEN= new Color(0x10B981);
-    static final Color TEXT_LIGHT   = new Color(0xF8FAFC);
-    static final Color TEXT_MUTED   = new Color(0x94A3B8);
+    // High Contrast Theme Palette
+    static final Color BG_DARK      = new Color(0x0F, 0x17, 0x2A); // Slate 900
+    static final Color CARD_DARK    = new Color(0x1E, 0x29, 0x3B); // Slate 800
+    static final Color HEADER_DARK  = new Color(0x02, 0x06, 0x17); // Slate 950
+    static final Color ACCENT_RED   = new Color(0xD9, 0x04, 0x29); // Crimson Red
+    static final Color ACCENT_RED_HOVER = new Color(0xEF, 0x23, 0x3C);
+    static final Color ACCENT_GREEN = new Color(0x10, 0xB9, 0x81); // Emerald
+    static final Color ACCENT_AMBER = new Color(0xF5, 0x9E, 0x0B); // Amber
+    static final Color TEXT_WHITE   = new Color(0xFF, 0xFF, 0xFF);
+    static final Color TEXT_MUTED   = new Color(0x94, 0xA3, 0xB8);
+    static final Color BORDER_COLOR = new Color(0x33, 0x41, 0x55);
 
-    static final Font TITLE_FONT = new Font("SansSerif", Font.BOLD, 22);
-    static final Font HEAD_FONT  = new Font("SansSerif", Font.BOLD, 14);
-    static final Font BODY_FONT  = new Font("SansSerif", Font.PLAIN, 12);
-    static final Font MONO_FONT  = new Font("Monospaced", Font.BOLD, 12);
+    static final Font TITLE_FONT = new Font("Segoe UI", Font.BOLD, 22);
+    static final Font HEAD_FONT  = new Font("Segoe UI", Font.BOLD, 13);
+    static final Font BODY_FONT  = new Font("Segoe UI", Font.PLAIN, 12);
+    static final Font MONO_FONT  = new Font("Consolas", Font.BOLD, 12);
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm");
 
@@ -60,50 +53,57 @@ public class ValetPulseCaptainGUI extends JFrame {
     public ValetPulseCaptainGUI() {
         super("ValetPulse Captain — Admin & Security Control Console");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
-        setSize(1100, 720);
-        setMinimumSize(new Dimension(900, 600));
+        setSize(1120, 720);
+        setMinimumSize(new Dimension(920, 620));
         setLocationRelativeTo(null);
 
         initCaptainData();
 
         JPanel root = new JPanel(new BorderLayout());
-        root.setBackground(CAPTAIN_DARK);
+        root.setBackground(BG_DARK);
 
-        // Header
+        // Header Panel
         JPanel header = new JPanel(new BorderLayout());
-        header.setBackground(new Color(0x020617));
-        header.setPreferredSize(new Dimension(0, 60));
-        header.setBorder(new EmptyBorder(0, 20, 0, 20));
+        header.setBackground(HEADER_DARK);
+        header.setPreferredSize(new Dimension(0, 66));
+        header.setBorder(new EmptyBorder(10, 24, 10, 24));
 
         JLabel titleLbl = new JLabel("🛡 ValetPulse Captain Console");
-        titleLbl.setFont(TITLE_FONT); titleLbl.setForeground(CAPTAIN_RED);
+        titleLbl.setFont(TITLE_FONT);
+        titleLbl.setForeground(ACCENT_RED);
 
         JLabel tagLbl = new JLabel("Live Driver Tracking • Timed SMS • 2-Step OTP • Police Dispatch (112)");
-        tagLbl.setFont(BODY_FONT); tagLbl.setForeground(TEXT_MUTED);
+        tagLbl.setFont(BODY_FONT);
+        tagLbl.setForeground(TEXT_MUTED);
 
-        JPanel titleGrp = new JPanel(new GridLayout(2, 1));
+        JPanel titleGrp = new JPanel(new GridLayout(2, 1, 0, 2));
         titleGrp.setOpaque(false);
-        titleGrp.add(titleLbl); titleGrp.add(tagLbl);
+        titleGrp.add(titleLbl);
+        titleGrp.add(tagLbl);
 
         header.add(titleGrp, BorderLayout.WEST);
 
-        // Left Sidebar Controls
+        // Sidebar Navigation
         JPanel side = new JPanel();
         side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
-        side.setBackground(CAPTAIN_CARD);
-        side.setPreferredSize(new Dimension(220, 0));
-        side.setBorder(new EmptyBorder(20, 14, 20, 14));
+        side.setBackground(CARD_DARK);
+        side.setPreferredSize(new Dimension(240, 0));
+        side.setBorder(new EmptyBorder(20, 16, 20, 16));
 
         activeCountLbl = new JLabel("Active Drivers: 0");
-        activeCountLbl.setFont(HEAD_FONT); activeCountLbl.setForeground(CAPTAIN_GREEN);
+        activeCountLbl.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        activeCountLbl.setForeground(ACCENT_GREEN);
         activeCountLbl.setAlignmentX(LEFT_ALIGNMENT);
 
-        revenueTotalLbl = new JLabel("Revenue: Rs. 0.00");
-        revenueTotalLbl.setFont(BODY_FONT); revenueTotalLbl.setForeground(TEXT_MUTED);
+        revenueTotalLbl = new JLabel("Total Revenue: Rs. 0.00");
+        revenueTotalLbl.setFont(HEAD_FONT);
+        revenueTotalLbl.setForeground(TEXT_MUTED);
         revenueTotalLbl.setAlignmentX(LEFT_ALIGNMENT);
 
-        side.add(activeCountLbl); side.add(Box.createVerticalStrut(4));
-        side.add(revenueTotalLbl); side.add(Box.createVerticalStrut(20));
+        side.add(activeCountLbl);
+        side.add(Box.createVerticalStrut(4));
+        side.add(revenueTotalLbl);
+        side.add(Box.createVerticalStrut(24));
 
         String[] captainActs = {
             "🔄 Refresh Live Tracking",
@@ -111,64 +111,107 @@ public class ValetPulseCaptainGUI extends JFrame {
             "🔑 2-Step OTP Verification",
             "🚨 Police 112 Dispatch",
             "🧹 Erase Session (Force Leave)",
-            "📊 Export Billing History"
+            "📊 Export Revenue Report"
         };
 
         for (String a : captainActs) {
-            JButton btn = captainBtn(a);
+            JButton btn = buildPillButton(a);
             btn.addActionListener(e -> handleCaptainAction(a));
-            side.add(btn); side.add(Box.createVerticalStrut(8));
+            side.add(btn);
+            side.add(Box.createVerticalStrut(10));
         }
         side.add(Box.createVerticalGlue());
 
-        // Center Table: Live Active Parked Drivers
+        // Center Data Table: Live Parked Drivers
         String[] cols = {"Plate #", "Driver", "Phone", "Slot #", "Check-In", "Discharge Limit", "Time Left", "Status"};
         activeDriversModel = new DefaultTableModel(cols, 0) {
             public boolean isCellEditable(int r, int c) { return false; }
         };
-        JTable table = new JTable(activeDriversModel);
-        table.setFont(BODY_FONT); table.setRowHeight(32);
-        table.setBackground(new Color(0x0F172A)); table.setForeground(TEXT_LIGHT);
-        table.setGridColor(new Color(0x334155));
-        table.getTableHeader().setFont(new Font("SansSerif", Font.BOLD, 12));
-        table.getTableHeader().setBackground(new Color(0x1E293B));
-        table.getTableHeader().setForeground(CAPTAIN_RED);
 
+        JTable table = new JTable(activeDriversModel);
+        table.setFont(BODY_FONT);
+        table.setRowHeight(36);
+        table.setBackground(CARD_DARK);
+        table.setForeground(TEXT_WHITE);
+        table.setGridColor(BORDER_COLOR);
+        table.setSelectionBackground(new Color(0x33, 0x41, 0x55));
+        table.setSelectionForeground(TEXT_WHITE);
+
+        // High contrast Custom Header Renderer
+        JTableHeader tableHeader = table.getTableHeader();
+        tableHeader.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        tableHeader.setPreferredSize(new Dimension(0, 38));
+        tableHeader.setReorderingAllowed(false);
+        tableHeader.setDefaultRenderer(new DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(
+                    JTable t, Object v, boolean sel, boolean foc, int r, int c) {
+                JLabel l = (JLabel) super.getTableCellRendererComponent(t, v, sel, foc, r, c);
+                l.setBackground(HEADER_DARK);
+                l.setForeground(ACCENT_RED);
+                l.setFont(new Font("Segoe UI", Font.BOLD, 12));
+                l.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(0, 0, 2, 1, BORDER_COLOR),
+                    BorderFactory.createEmptyBorder(6, 10, 6, 10)
+                ));
+                l.setHorizontalAlignment(SwingConstants.LEFT);
+                return l;
+            }
+        });
+
+        // Cell Renderer for Status Highlighting
         table.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
             @Override public Component getTableCellRendererComponent(
                     JTable t, Object v, boolean sel, boolean foc, int r, int c) {
-                Component comp = super.getTableCellRendererComponent(t, v, sel, foc, r, c);
+                JLabel l = (JLabel) super.getTableCellRendererComponent(t, v, sel, foc, r, c);
+                l.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
                 String status = String.valueOf(t.getValueAt(r, 7));
+
                 if (status.contains("OVERSTAY")) {
-                    comp.setBackground(new Color(0x7F1D1D)); comp.setForeground(Color.WHITE);
+                    l.setBackground(new Color(0x99, 0x1B, 0x1B)); // Red 800
+                    l.setForeground(TEXT_WHITE);
                 } else if (status.contains("WARNING")) {
-                    comp.setBackground(new Color(0x78350F)); comp.setForeground(Color.WHITE);
+                    l.setBackground(new Color(0x92, 0x40, 0x0E)); // Amber 800
+                    l.setForeground(TEXT_WHITE);
                 } else {
-                    comp.setBackground(sel ? new Color(0x334155) : new Color(0x0F172A));
-                    comp.setForeground(TEXT_LIGHT);
+                    l.setBackground(r % 2 == 0 ? CARD_DARK : BG_DARK);
+                    l.setForeground(TEXT_WHITE);
                 }
-                return comp;
+
+                if (sel) {
+                    l.setBackground(ACCENT_RED);
+                    l.setForeground(TEXT_WHITE);
+                }
+                return l;
             }
         });
 
         JScrollPane tableScroll = new JScrollPane(table);
-        tableScroll.setBorder(new EmptyBorder(0,0,0,0));
+        tableScroll.setBorder(BorderFactory.createLineBorder(BORDER_COLOR, 1));
+        tableScroll.getViewport().setBackground(BG_DARK);
 
-        // Bottom Log Console
+        // Bottom Log Console Area
         captainLogArea = new JTextArea();
-        captainLogArea.setFont(MONO_FONT); captainLogArea.setEditable(false);
-        captainLogArea.setBackground(new Color(0x020617)); captainLogArea.setForeground(new Color(0x38BDF8));
-        captainLogArea.setBorder(new EmptyBorder(10, 10, 10, 10));
+        captainLogArea.setFont(MONO_FONT);
+        captainLogArea.setEditable(false);
+        captainLogArea.setBackground(HEADER_DARK);
+        captainLogArea.setForeground(new Color(0x38, 0xBD, 0xF8)); // Sky Blue 400
+        captainLogArea.setCaretColor(TEXT_WHITE);
+        captainLogArea.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
 
         JScrollPane logScroll = new JScrollPane(captainLogArea);
         logScroll.setPreferredSize(new Dimension(0, 180));
-        logScroll.setBorder(new TitledBorder(new LineBorder(new Color(0x334155)), " Captain Real-time Dispatch Log ",
-            TitledBorder.LEFT, TitledBorder.TOP, BODY_FONT, CAPTAIN_RED));
+        logScroll.setBorder(BorderFactory.createTitledBorder(
+            BorderFactory.createLineBorder(BORDER_COLOR, 1),
+            " Captain Real-Time Dispatch Log ",
+            TitledBorder.LEFT, TitledBorder.TOP, HEAD_FONT, ACCENT_RED
+        ));
+        logScroll.getViewport().setBackground(HEADER_DARK);
 
         JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, tableScroll, logScroll);
-        split.setDividerLocation(340); split.setDividerSize(4);
-        split.setBorder(new EmptyBorder(12, 12, 12, 12));
-        split.setBackground(CAPTAIN_DARK);
+        split.setDividerLocation(340);
+        split.setDividerSize(6);
+        split.setBorder(new EmptyBorder(14, 14, 14, 14));
+        split.setBackground(BG_DARK);
 
         root.add(header, BorderLayout.NORTH);
         root.add(side, BorderLayout.WEST);
@@ -177,11 +220,11 @@ public class ValetPulseCaptainGUI extends JFrame {
         setContentPane(root);
         refreshLiveDriversTable();
 
-        // Automatic 10-second refresh timer for live tracking & auto-erase
+        // 10-Second Auto Refresh Timer
         javax.swing.Timer timer = new javax.swing.Timer(10000, e -> refreshLiveDriversTable());
         timer.start();
 
-        cLog("ValetPulse Captain Console online. Monitoring active drivers...");
+        cLog("ValetPulse Captain Console ready. High-contrast UI initialized.");
     }
 
     private void initCaptainData() {
@@ -190,7 +233,7 @@ public class ValetPulseCaptainGUI extends JFrame {
         var bills = db.loadBills();
         bills.forEach(billing::addBill);
 
-        // Seed lots
+        // Seed 4x10 Cinema Slots in Parking Service
         parking.addLot("Lot A", "Main Gate");
         parking.addLot("Lot B", "Side Gate");
         parking.addSpace(1, "CAR", 10.0);
@@ -199,11 +242,6 @@ public class ValetPulseCaptainGUI extends JFrame {
         parking.addSpace(1, "BIKE", 15.0);
     }
 
-    /**
-     * Reads currently occupied slots.
-     * Active driver info is displayed. Once a driver leaves their slot,
-     * their active tracking record is AUTOMATICALLY ERASED from this table!
-     */
     private void refreshLiveDriversTable() {
         activeDriversModel.setRowCount(0);
         int activeCount = 0;
@@ -215,7 +253,6 @@ public class ValetPulseCaptainGUI extends JFrame {
                     activeCount++;
                     String plate = s.getOccupiedByPlate();
 
-                    // Lookup user O(1)
                     User u = findUserByPlate(plate);
                     String driverName = u != null ? u.getUsername() : "Guest Driver";
                     String phone      = u != null ? u.getPhoneNumber() : "+91-9876543210";
@@ -237,7 +274,7 @@ public class ValetPulseCaptainGUI extends JFrame {
         }
 
         activeCountLbl.setText("Active Drivers: " + activeCount);
-        revenueTotalLbl.setText("Revenue: Rs. " + String.format("%.2f", billing.getTotalRevenue()));
+        revenueTotalLbl.setText("Total Revenue: Rs. " + String.format("%.2f", billing.getTotalRevenue()));
     }
 
     private User findUserByPlate(String plate) {
@@ -272,7 +309,7 @@ public class ValetPulseCaptainGUI extends JFrame {
     private void sendDepartureSMS() {
         int rows = activeDriversModel.getRowCount();
         if (rows == 0) {
-            JOptionPane.showMessageDialog(this, "No active drivers parked in slots right now.", "ValetPulse Captain", JOptionPane.INFORMATION_MESSAGE);
+            JOptionPane.showMessageDialog(this, "No active drivers parked right now.", "ValetPulse Captain", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
 
@@ -294,7 +331,7 @@ public class ValetPulseCaptainGUI extends JFrame {
     }
 
     private void initiateOTPVerification() {
-        String plate = JOptionPane.showInputDialog(this, "Enter vehicle plate number for 2-Step OTP challenge:");
+        String plate = JOptionPane.showInputDialog(this, "Enter vehicle plate for 2-Step OTP challenge:");
         if (plate == null || plate.isBlank()) return;
         plate = plate.trim().toUpperCase();
 
@@ -302,7 +339,7 @@ public class ValetPulseCaptainGUI extends JFrame {
         String phone = u != null ? u.getPhoneNumber() : "+91-9876543210";
         String otp = String.valueOf(100000 + new Random().nextInt(900000));
 
-        cLog("2-Step Verification Challenge initiated for " + plate + " | Phone: " + phone + " | OTP: " + otp);
+        cLog("2-Step Verification initiated for " + plate + " | Phone: " + phone + " | OTP: " + otp);
 
         JOptionPane.showMessageDialog(this,
             "🔑 2-Step Emergency Verification Challenge\n\n"
@@ -337,7 +374,7 @@ public class ValetPulseCaptainGUI extends JFrame {
         if (confirm != JOptionPane.YES_OPTION) return;
 
         String refNo = "POLICE-REF-" + (100000 + new Random().nextInt(900000));
-        cLog("🚨 EMERGENCY DISPATCH DISPATCHED: Police 112 Hotline alerted for vehicle " + plate + " | Ref: " + refNo);
+        cLog("🚨 EMERGENCY DISPATCH: Police 112 Hotline alerted for vehicle " + plate + " | Ref: " + refNo);
 
         JOptionPane.showMessageDialog(this,
             "🚨 POLICE 112 HOTLINE DISPATCHED!\n\n"
@@ -349,7 +386,7 @@ public class ValetPulseCaptainGUI extends JFrame {
     }
 
     private void forceEraseSession() {
-        String plate = JOptionPane.showInputDialog(this, "Enter vehicle plate to manually clear/erase session:");
+        String plate = JOptionPane.showInputDialog(this, "Enter vehicle plate to manual clear/erase session:");
         if (plate == null || plate.isBlank()) return;
         plate = plate.trim().toUpperCase();
 
@@ -374,18 +411,44 @@ public class ValetPulseCaptainGUI extends JFrame {
             "Revenue Summary", JOptionPane.INFORMATION_MESSAGE);
     }
 
-    private JButton captainBtn(String text) {
-        JButton b = new JButton(text);
-        b.setFont(HEAD_FONT); b.setForeground(TEXT_LIGHT); b.setBackground(CAPTAIN_CARD);
+    /**
+     * HIGH CONTRAST CUSTOM PAINTED PILL BUTTONS
+     * Fixes Windows Native L&F color override issues.
+     */
+    private JButton buildPillButton(String text) {
+        JButton b = new JButton(text) {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+                boolean isHover = getModel().isRollover();
+                boolean isPressed = getModel().isPressed();
+
+                if (isPressed) {
+                    g2.setColor(new Color(0x99, 0x03, 0x1D));
+                } else if (isHover) {
+                    g2.setColor(ACCENT_RED_HOVER);
+                } else {
+                    g2.setColor(ACCENT_RED);
+                }
+
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
+                g2.dispose();
+
+                super.paintComponent(g);
+            }
+        };
+
+        b.setFont(HEAD_FONT);
+        b.setForeground(TEXT_WHITE);
+        b.setContentAreaFilled(false);
         b.setFocusPainted(false);
-        b.setBorder(new CompoundBorder(new LineBorder(new Color(0x334155), 1, true), new EmptyBorder(8, 10, 8, 10)));
-        b.setOpaque(true); b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        b.setBorderPainted(false);
+        b.setOpaque(false);
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         b.setAlignmentX(LEFT_ALIGNMENT);
-        b.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
-        b.addMouseListener(new MouseAdapter() {
-            public void mouseEntered(MouseEvent e) { b.setBackground(CAPTAIN_RED); }
-            public void mouseExited(MouseEvent e)  { b.setBackground(CAPTAIN_CARD); }
-        });
+        b.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+        b.setPreferredSize(new Dimension(210, 40));
         return b;
     }
 
@@ -395,8 +458,10 @@ public class ValetPulseCaptainGUI extends JFrame {
     }
 
     public static void launch() {
-        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); }
-        catch (Exception ignored) {}
+        try {
+            // Use Cross-Platform L&F to prevent Windows L&F color overrides
+            UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());
+        } catch (Exception ignored) {}
         SwingUtilities.invokeLater(() -> new ValetPulseCaptainGUI().setVisible(true));
     }
 }

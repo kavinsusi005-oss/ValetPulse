@@ -990,7 +990,7 @@ public class ValetPulseGUI extends JFrame {
     //  ENTRY POINT
     // ════════════════════════════════════════════════════════════════════
     public static void launch() {
-        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); }
+        try { UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName()); }
         catch (Exception ignored) {}
         SwingUtilities.invokeLater(() -> new ValetPulseGUI().setVisible(true));
     }
