@@ -3,8 +3,16 @@ package db;
 import model.User;
 import model.Reservation;
 import model.Bill;
+import model.ParkingLot;
+import model.ParkingSpace;
+import model.ParkingSession;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -16,15 +24,40 @@ import java.util.*;
  */
 public class DatabaseManager {
 
-    private static final String DATA_DIR = "data";
+    // The packaged Driver and Captain apps run from different folders. A
+    // per-user location ensures both processes always read the same records.
+    private static final String DATA_DIR = Path.of(System.getProperty("user.home"),
+            ".valetpulse", "data").toString();
     private static final String USERS_FILE = DATA_DIR + "/users.txt";
     private static final String RESERVATIONS_FILE = DATA_DIR + "/reservations.txt";
     private static final String BILLS_FILE = DATA_DIR + "/bills.txt";
+    private static final String PARKING_SESSIONS_FILE = DATA_DIR + "/parking_sessions.txt";
 
     public void ensureDataDir() {
         File dir = new File(DATA_DIR);
         if (!dir.exists()) {
             dir.mkdirs();
+        }
+        migrateLegacyProjectData();
+    }
+
+    /** Imports existing project-local records once, without overwriting shared data. */
+    private void migrateLegacyProjectData() {
+        Path legacyDir = Path.of("data").toAbsolutePath().normalize();
+        Path sharedDir = Path.of(DATA_DIR).toAbsolutePath().normalize();
+        if (legacyDir.equals(sharedDir)) return;
+
+        String[] fileNames = {"users.txt", "reservations.txt", "bills.txt", "parking_sessions.txt"};
+        for (String fileName : fileNames) {
+            Path source = legacyDir.resolve(fileName);
+            Path target = sharedDir.resolve(fileName);
+            try {
+                if (Files.isRegularFile(source) && !Files.exists(target)) {
+                    Files.copy(source, target);
+                }
+            } catch (IOException e) {
+                System.out.println("  [!] Error migrating " + fileName + ": " + e.getMessage());
+            }
         }
     }
 
@@ -34,9 +67,10 @@ public class DatabaseManager {
         ensureDataDir();
         try (PrintWriter out = new PrintWriter(new FileWriter(USERS_FILE))) {
             for (User u : users.values()) {
-                // Format: username|passwordHash|role|plate
+                // Format: username|passwordHash|role|plate|phone
                 out.println(u.getUsername() + "|" + u.getPasswordHash() + "|" +
-                            u.getRole() + "|" + (u.getVehiclePlate() == null ? "" : u.getVehiclePlate()));
+                            u.getRole() + "|" + (u.getVehiclePlate() == null ? "" : u.getVehiclePlate()) + "|" +
+                            (u.getPhoneNumber() == null ? "" : u.getPhoneNumber()));
             }
             System.out.println("  [DB] Users saved (" + users.size() + " records).");
         } catch (IOException e) {
@@ -45,6 +79,7 @@ public class DatabaseManager {
     }
 
     public Map<String, User> loadUsers() {
+        ensureDataDir();
         Map<String, User> users = new HashMap<>();
         File file = new File(USERS_FILE);
         if (!file.exists()) return users;
@@ -58,7 +93,8 @@ public class DatabaseManager {
                     String passHash = parts[1];
                     User.Role role  = User.Role.valueOf(parts[2]);
                     String plate    = (parts.length > 3 && !parts[3].isEmpty()) ? parts[3] : null;
-                    users.put(username, new User(username, passHash, role, plate));
+                    String phone    = (parts.length > 4 && !parts[4].isEmpty()) ? parts[4] : null;
+                    users.put(username, new User(username, passHash, role, plate, phone));
                 }
             }
             System.out.println("  [DB] Users loaded (" + users.size() + " records).");
@@ -89,6 +125,7 @@ public class DatabaseManager {
     }
 
     public List<Bill> loadBills() {
+        ensureDataDir();
         List<Bill> bills = new ArrayList<>();
         File file = new File(BILLS_FILE);
         if (!file.exists()) return bills;
@@ -141,6 +178,7 @@ public class DatabaseManager {
     }
 
     public List<Reservation> loadReservations() {
+        ensureDataDir();
         List<Reservation> reservations = new ArrayList<>();
         File file = new File(RESERVATIONS_FILE);
         if (!file.exists()) return reservations;
@@ -165,5 +203,79 @@ public class DatabaseManager {
             System.out.println("  [!] Error loading reservations: " + e.getMessage());
         }
         return reservations;
+    }
+
+    // ─────────────────────── LIVE PARKING SESSIONS ───────────────────────
+
+    /**
+     * Persists the mutable state of every parking space.  This is the shared
+     * hand-off between the Driver and Captain desktop applications.
+     */
+    public synchronized void saveParkingSessions(List<ParkingLot> lots) {
+        ensureDataDir();
+        Path target = Path.of(PARKING_SESSIONS_FILE);
+        Path temporary;
+        try {
+            temporary = Files.createTempFile(Path.of(DATA_DIR), "parking-sessions-", ".tmp");
+        } catch (IOException e) {
+            System.out.println("  [!] Error preparing parking session save: " + e.getMessage());
+            return;
+        }
+
+        try (PrintWriter out = new PrintWriter(Files.newBufferedWriter(
+                temporary, StandardCharsets.UTF_8))) {
+            for (ParkingLot lot : lots) {
+                for (ParkingSpace space : lot.getSpaces()) {
+                    String plate = space.getOccupiedByPlate() == null ? "" : space.getOccupiedByPlate();
+                    String since = space.getOccupiedSince() == null ? "" : space.getOccupiedSince().toString();
+                    // Format: spaceId|status|plate|occupiedSince
+                    out.println(space.getId() + "|" + space.getStatus() + "|" + plate + "|" + since);
+                }
+            }
+        } catch (IOException e) {
+            System.out.println("  [!] Error saving parking sessions: " + e.getMessage());
+            return;
+        }
+
+        try {
+            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            try {
+                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException moveError) {
+                System.out.println("  [!] Error publishing parking sessions: " + moveError.getMessage());
+            }
+        } catch (IOException e) {
+            System.out.println("  [!] Error publishing parking sessions: " + e.getMessage());
+        }
+    }
+
+    /** Loads the latest shared snapshot. Missing or malformed rows are ignored. */
+    public Map<Integer, ParkingSession> loadParkingSessions() {
+        ensureDataDir();
+        Map<Integer, ParkingSession> sessions = new HashMap<>();
+        File file = new File(PARKING_SESSIONS_FILE);
+        if (!file.exists()) return sessions;
+
+        try (BufferedReader br = new BufferedReader(new FileReader(file))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                String[] p = line.split("\\|", -1);
+                if (p.length < 4) continue;
+                try {
+                    int spaceId = Integer.parseInt(p[0]);
+                    ParkingSpace.Status status = ParkingSpace.Status.valueOf(p[1]);
+                    String plate = p[2].isBlank() ? null : p[2];
+                    LocalDateTime since = p[3].isBlank() ? null : LocalDateTime.parse(p[3]);
+                    sessions.put(spaceId, new ParkingSession(spaceId, status, plate, since));
+                } catch (IllegalArgumentException ignored) {
+                    // Keep a single corrupt record from hiding valid active drivers.
+                }
+            }
+        } catch (IOException e) {
+            System.out.println("  [!] Error loading parking sessions: " + e.getMessage());
+        }
+        return sessions;
     }
 }

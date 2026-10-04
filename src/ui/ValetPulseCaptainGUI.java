@@ -257,6 +257,9 @@ public class ValetPulseCaptainGUI extends JFrame {
         parking.addSpace(1, "CAR", 20.0);
         parking.addSpace(1, "BIKE", 5.0);
         parking.addSpace(1, "BIKE", 15.0);
+        parking.addSpace(2, "CAR", 12.0);
+        parking.addSpace(2, "BIKE", 8.0);
+        parking.restoreParkingSessions(db.loadParkingSessions());
     }
 
     /**
@@ -267,6 +270,8 @@ public class ValetPulseCaptainGUI extends JFrame {
     private void refreshLiveDriversTable() {
         var loadedUsers = db.loadUsers();
         if (!loadedUsers.isEmpty()) auth.setUserStore(loadedUsers);
+        billing.setBills(db.loadBills());
+        parking.restoreParkingSessions(db.loadParkingSessions());
 
         activeDriversModel.setRowCount(0);
         int activeCount = 0;
@@ -488,8 +493,10 @@ public class ValetPulseCaptainGUI extends JFrame {
     }
 
     private void forceEraseSessionForPlate(String plate) {
+        parking.restoreParkingSessions(db.loadParkingSessions());
         Bill bill = parking.checkout(plate);
         if (bill != null) {
+            db.saveParkingSessions(parking.getLots());
             cLog("🧹 Active session for vehicle " + plate + " ERASED. Slot #" + bill.getSpaceId() + " released.");
             refreshLiveDriversTable();
             JOptionPane.showMessageDialog(this, "Active tracking info for " + plate + " erased.\nSlot #" + bill.getSpaceId() + " is now FREE.", "Session Erased", JOptionPane.INFORMATION_MESSAGE);

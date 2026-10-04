@@ -3,10 +3,12 @@ package service;
 import model.ParkingLot;
 import model.ParkingSpace;
 import model.ParkingSpace.Status;
+import model.ParkingSession;
 import model.Vehicle;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.PriorityQueue;
 
 /**
@@ -109,8 +111,46 @@ public class ParkingService {
     /** Release a space back to the heap */
     public void releaseSlot(ParkingSpace space) {
         space.free();
-        availableSpaces.offer(space);       // O(log n)
+        if (!availableSpaces.contains(space)) {
+            availableSpaces.offer(space);   // O(log n)
+        }
         System.out.println("  [✓] Released: " + space);
+    }
+
+    /** Restores an occupied space when a checkout is cancelled before payment. */
+    public void rollbackCheckout(model.Bill bill) {
+        ParkingSpace space = findSpace(bill.getSpaceId());
+        if (space == null) return;
+        availableSpaces.remove(space);
+        space.restore(Status.OCCUPIED, bill.getPlateNumber(), bill.getCheckIn());
+    }
+
+    /**
+     * Reconciles this process with the shared on-disk session snapshot. This
+     * lets the Captain application see allocations made by the Driver app.
+     */
+    public void restoreParkingSessions(Map<Integer, ParkingSession> sessions) {
+        for (ParkingLot lot : lots) {
+            for (ParkingSpace space : lot.getSpaces()) {
+                ParkingSession session = sessions.get(space.getId());
+                if (session == null) {
+                    space.restore(Status.FREE, null, null);
+                } else {
+                    space.restore(session.getStatus(), session.getPlateNumber(),
+                            session.getOccupiedSince());
+                }
+            }
+        }
+        rebuildAvailableSpaces();
+    }
+
+    private void rebuildAvailableSpaces() {
+        availableSpaces.clear();
+        for (ParkingLot lot : lots) {
+            for (ParkingSpace space : lot.getSpaces()) {
+                if (space.isFree()) availableSpaces.offer(space);
+            }
+        }
     }
 
     /** Admin: mark a space as MAINTENANCE (removes from heap) */

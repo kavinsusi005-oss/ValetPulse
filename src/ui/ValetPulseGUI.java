@@ -104,6 +104,8 @@ public class ValetPulseGUI extends JFrame {
 
         var bills = db.loadBills();
         bills.forEach(billing::addBill);
+        var reservations = db.loadReservations();
+        if (!reservations.isEmpty()) reservation.setReservations(reservations);
 
         // Seed parking lots & spaces
         parking.addLot("Lot A", "Block 1 - Main Gate");
@@ -135,12 +137,16 @@ public class ValetPulseGUI extends JFrame {
         lotGraph.addEdge(200, 5, 5.0);
         lotGraph.addEdge(200, 6, 1.0);
         lotGraph.addEdge(100, 200, 8.0);
+
+        // Reconcile slots with allocations made by the Captain/other Driver app.
+        parking.restoreParkingSessions(db.loadParkingSessions());
     }
 
     private void persist() {
         db.saveUsers(auth.getUserStore());
         db.saveBills(billing.getAllBills());
         db.saveReservations(reservation.getAllReservations());
+        db.saveParkingSessions(parking.getLots());
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -334,6 +340,7 @@ public class ValetPulseGUI extends JFrame {
 
     private void refreshDriverView() {
         if (currentUser == null) return;
+        parking.restoreParkingSessions(db.loadParkingSessions());
         driverWelcomeLbl.setText("  " + currentUser.getUsername()
             + "  |  " + currentUser.getVehiclePlate() + "  ");
         refreshDriverTable();
@@ -359,7 +366,7 @@ public class ValetPulseGUI extends JFrame {
     }
 
     private void driverAction(String a) {
-        if      (a.startsWith("🔄")) { refreshDriverTable(); dLog("> Slots refreshed."); }
+        if      (a.startsWith("🔄")) { parking.restoreParkingSessions(db.loadParkingSessions()); refreshDriverTable(); dLog("> Slots refreshed."); }
         else if (a.startsWith("⚡")) quickAssign("CAR");
         else if (a.startsWith("🏍")) quickAssign("BIKE");
         else if (a.startsWith("💰")) doCheckout();
@@ -371,6 +378,8 @@ public class ValetPulseGUI extends JFrame {
 
     private void quickAssign(String type) {
         try {
+            // Always allocate against the latest shared snapshot, not stale local memory.
+            parking.restoreParkingSessions(db.loadParkingSessions());
             Vehicle v = new Vehicle(currentUser.getVehiclePlate(),
                                     VehicleType.valueOf(type),
                                     currentUser.getUsername());
@@ -395,6 +404,7 @@ public class ValetPulseGUI extends JFrame {
     }
 
     private void doCheckout() {
+        parking.restoreParkingSessions(db.loadParkingSessions());
         // Check if this user has an occupied slot
         String plate = currentUser.getVehiclePlate();
         boolean hasSlot = false;
@@ -416,7 +426,13 @@ public class ValetPulseGUI extends JFrame {
             "ValetPulse Payment Gateway", JOptionPane.DEFAULT_OPTION,
             JOptionPane.PLAIN_MESSAGE, null, methods, methods[0]);
 
-        if (choice < 0) { warn("Checkout cancelled — slot remains free."); return; }
+        if (choice < 0) {
+            parking.rollbackCheckout(bill);
+            persist();
+            refreshDriverTable();
+            warn("Checkout cancelled — your slot remains occupied.");
+            return;
+        }
         String[] mNames = {"UPI / Scan & Pay", "Credit/Debit Card", "Net Banking", "Cash"};
         String txn = "TXN" + (10000000 + new Random().nextInt(90000000));
         bill.markAsPaid(mNames[choice], txn);
@@ -482,6 +498,7 @@ public class ValetPulseGUI extends JFrame {
     }
 
     private void doNavigate() {
+        parking.restoreParkingSessions(db.loadParkingSessions());
         String plate = currentUser.getVehiclePlate();
         for (ParkingLot lot : parking.getLots())
             for (ParkingSpace s : lot.getSpaces())
@@ -520,6 +537,7 @@ public class ValetPulseGUI extends JFrame {
         Reservation last = reservation.undoLastReservation();
         if (last == null) { warn("Nothing to undo."); return; }
         dLog("> Undo: Reservation for Space #" + last.getSpaceId() + " cancelled.");
+        persist();
         info("Last booking cancelled successfully.");
     }
 

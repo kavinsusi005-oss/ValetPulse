@@ -27,9 +27,14 @@ public class ParkingSpace implements Comparable<ParkingSpace> {
     public void occupy(String plateNumber) {
         this.status = Status.OCCUPIED;
         this.occupiedByPlate = plateNumber;
-        // Simulating check-in time (we use minusHours to test billing duration if needed, 
-        // but now() is correct for real usage)
-        this.occupiedSince = LocalDateTime.now().minusMinutes(130); // 130 mins ago for demo billing!
+        this.occupiedSince = LocalDateTime.now();
+    }
+
+    /** Restores a session written by the other desktop application. */
+    public void restore(Status status, String plateNumber, LocalDateTime since) {
+        this.status = status;
+        this.occupiedByPlate = status == Status.OCCUPIED ? plateNumber : null;
+        this.occupiedSince = status == Status.OCCUPIED ? since : null;
     }
 
     public void free() {

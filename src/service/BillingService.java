@@ -2,6 +2,7 @@ package service;
 
 import model.Bill;
 import java.util.ArrayList;
+import java.util.List;
 
 public class BillingService {
     private ArrayList<Bill> billHistory = new ArrayList<>();
@@ -37,4 +38,10 @@ public class BillingService {
     public int getBillCount() { return billHistory.size(); }
 
     public ArrayList<Bill> getAllBills() { return billHistory; }
+
+    /** Replaces the local cache when another desktop app has written new bills. */
+    public void setBills(List<Bill> bills) {
+        billHistory.clear();
+        billHistory.addAll(bills);
+    }
 }
