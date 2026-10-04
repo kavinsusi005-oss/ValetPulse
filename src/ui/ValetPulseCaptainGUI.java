@@ -15,7 +15,12 @@ import java.util.*;
 
 /**
  * ValetPulse Captain Application (Admin & Security Control Center)
- * Modern, High-Contrast User-Friendly GUI Desktop Application
+ * Dedicated administration console for parking lot operators and security officers.
+ * 
+ * Features:
+ *  - Real-Time Live Sync with Driver App.
+ *  - Interactive Driver Profile Click Options (SMS, OTP 2-Step, Police 112, Force Erase).
+ *  - Automatic session erase when driver leaves slot.
  */
 public class ValetPulseCaptainGUI extends JFrame {
 
@@ -46,9 +51,10 @@ public class ValetPulseCaptainGUI extends JFrame {
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm");
 
     private DefaultTableModel activeDriversModel;
-    private JTextArea captainLogArea;
-    private JLabel activeCountLbl;
-    private JLabel revenueTotalLbl;
+    private JTable            activeDriversTable;
+    private JTextArea         captainLogArea;
+    private JLabel            activeCountLbl;
+    private JLabel            revenueTotalLbl;
 
     public ValetPulseCaptainGUI() {
         super("ValetPulse Captain — Admin & Security Control Console");
@@ -72,7 +78,7 @@ public class ValetPulseCaptainGUI extends JFrame {
         titleLbl.setFont(TITLE_FONT);
         titleLbl.setForeground(ACCENT_RED);
 
-        JLabel tagLbl = new JLabel("Live Driver Tracking • Timed SMS • 2-Step OTP • Police Dispatch (112)");
+        JLabel tagLbl = new JLabel("Click Driver Profile for Options • Live Sync • Timed SMS • 2-Step OTP • Police 112");
         tagLbl.setFont(BODY_FONT);
         tagLbl.setForeground(TEXT_MUTED);
 
@@ -106,7 +112,7 @@ public class ValetPulseCaptainGUI extends JFrame {
         side.add(Box.createVerticalStrut(24));
 
         String[] captainActs = {
-            "🔄 Refresh Live Tracking",
+            "🔄 Sync Live Drivers",
             "📱 Send 2-Hr Timed SMS",
             "🔑 2-Step OTP Verification",
             "🚨 Police 112 Dispatch",
@@ -128,17 +134,28 @@ public class ValetPulseCaptainGUI extends JFrame {
             public boolean isCellEditable(int r, int c) { return false; }
         };
 
-        JTable table = new JTable(activeDriversModel);
-        table.setFont(BODY_FONT);
-        table.setRowHeight(36);
-        table.setBackground(CARD_DARK);
-        table.setForeground(TEXT_WHITE);
-        table.setGridColor(BORDER_COLOR);
-        table.setSelectionBackground(new Color(0x33, 0x41, 0x55));
-        table.setSelectionForeground(TEXT_WHITE);
+        activeDriversTable = new JTable(activeDriversModel);
+        activeDriversTable.setFont(BODY_FONT);
+        activeDriversTable.setRowHeight(36);
+        activeDriversTable.setBackground(CARD_DARK);
+        activeDriversTable.setForeground(TEXT_WHITE);
+        activeDriversTable.setGridColor(BORDER_COLOR);
+        activeDriversTable.setSelectionBackground(ACCENT_RED);
+        activeDriversTable.setSelectionForeground(TEXT_WHITE);
+
+        // Click / Double Click listener on driver profile row
+        activeDriversTable.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                int row = activeDriversTable.getSelectedRow();
+                if (row >= 0) {
+                    openDriverProfileOptionsModal(row);
+                }
+            }
+        });
 
         // High contrast Custom Header Renderer
-        JTableHeader tableHeader = table.getTableHeader();
+        JTableHeader tableHeader = activeDriversTable.getTableHeader();
         tableHeader.setFont(new Font("Segoe UI", Font.BOLD, 12));
         tableHeader.setPreferredSize(new Dimension(0, 38));
         tableHeader.setReorderingAllowed(false);
@@ -159,7 +176,7 @@ public class ValetPulseCaptainGUI extends JFrame {
         });
 
         // Cell Renderer for Status Highlighting
-        table.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
+        activeDriversTable.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
             @Override public Component getTableCellRendererComponent(
                     JTable t, Object v, boolean sel, boolean foc, int r, int c) {
                 JLabel l = (JLabel) super.getTableCellRendererComponent(t, v, sel, foc, r, c);
@@ -185,7 +202,7 @@ public class ValetPulseCaptainGUI extends JFrame {
             }
         });
 
-        JScrollPane tableScroll = new JScrollPane(table);
+        JScrollPane tableScroll = new JScrollPane(activeDriversTable);
         tableScroll.setBorder(BorderFactory.createLineBorder(BORDER_COLOR, 1));
         tableScroll.getViewport().setBackground(BG_DARK);
 
@@ -220,11 +237,11 @@ public class ValetPulseCaptainGUI extends JFrame {
         setContentPane(root);
         refreshLiveDriversTable();
 
-        // 10-Second Auto Refresh Timer
-        javax.swing.Timer timer = new javax.swing.Timer(10000, e -> refreshLiveDriversTable());
+        // 3-Second Auto Refresh & Live Sync Timer
+        javax.swing.Timer timer = new javax.swing.Timer(3000, e -> refreshLiveDriversTable());
         timer.start();
 
-        cLog("ValetPulse Captain Console ready. High-contrast UI initialized.");
+        cLog("ValetPulse Captain Console ready. Real-time Live Sync active (3s intervals).");
     }
 
     private void initCaptainData() {
@@ -242,7 +259,15 @@ public class ValetPulseCaptainGUI extends JFrame {
         parking.addSpace(1, "BIKE", 15.0);
     }
 
+    /**
+     * Reads currently occupied slots.
+     * Re-loads user data from disk so ANY driver login or slot booking in Driver App
+     * instantly appears on Captain App screen!
+     */
     private void refreshLiveDriversTable() {
+        var loadedUsers = db.loadUsers();
+        if (!loadedUsers.isEmpty()) auth.setUserStore(loadedUsers);
+
         activeDriversModel.setRowCount(0);
         int activeCount = 0;
         LocalDateTime now = LocalDateTime.now();
@@ -277,6 +302,65 @@ public class ValetPulseCaptainGUI extends JFrame {
         revenueTotalLbl.setText("Total Revenue: Rs. " + String.format("%.2f", billing.getTotalRevenue()));
     }
 
+    /**
+     * Opens Interactive Action Options Modal when Captain clicks a driver's row/profile.
+     */
+    private void openDriverProfileOptionsModal(int row) {
+        String plate  = (String) activeDriversModel.getValueAt(row, 0);
+        String driver = (String) activeDriversModel.getValueAt(row, 1);
+        String phone  = (String) activeDriversModel.getValueAt(row, 2);
+        String slot   = (String) activeDriversModel.getValueAt(row, 3);
+        String left   = (String) activeDriversModel.getValueAt(row, 6);
+        String status = (String) activeDriversModel.getValueAt(row, 7);
+
+        String[] options = {
+            "📱 Send Departure Warning SMS",
+            "🔑 Initiate 2-Step OTP Verification",
+            "🚨 Dispatch Police (112)",
+            "📞 View Contact Info",
+            "🧹 Force Discharge & Erase Session",
+            "Cancel"
+        };
+
+        cLog("Captain clicked profile for Driver: " + driver + " (" + plate + ")");
+
+        int choice = JOptionPane.showOptionDialog(
+            this,
+            "👤 DRIVER PROFILE & SECURITY ACTIONS\n\n"
+            + "Driver Name     : " + driver + "\n"
+            + "Vehicle Plate   : " + plate + "\n"
+            + "Emergency Phone : " + phone + "\n"
+            + "Parked Slot     : " + slot + "\n"
+            + "Time Remaining  : " + left + "\n"
+            + "Security Status : " + status + "\n\n"
+            + "Select security or communication action to execute:",
+            "ValetPulse Captain — Driver Options (" + driver + ")",
+            JOptionPane.DEFAULT_OPTION,
+            JOptionPane.PLAIN_MESSAGE,
+            null,
+            options,
+            options[0]
+        );
+
+        if (choice == 0) {
+            sendDepartureSMSForDriver(driver, plate, phone, slot, left);
+        } else if (choice == 1) {
+            initiateOTPVerificationForPlate(plate, phone);
+        } else if (choice == 2) {
+            dispatchPolice112ForPlate(plate);
+        } else if (choice == 3) {
+            JOptionPane.showMessageDialog(this,
+                "📞 Driver Contact Info:\n\n"
+                + "Driver   : " + driver + "\n"
+                + "Plate    : " + plate + "\n"
+                + "Phone    : " + phone + "\n"
+                + "Status   : " + status,
+                "Contact Details", JOptionPane.INFORMATION_MESSAGE);
+        } else if (choice == 4) {
+            forceEraseSessionForPlate(plate);
+        }
+    }
+
     private User findUserByPlate(String plate) {
         for (User u : auth.getUserStore().values()) {
             if (plate.equalsIgnoreCase(u.getVehiclePlate())) return u;
@@ -287,7 +371,7 @@ public class ValetPulseCaptainGUI extends JFrame {
     private void handleCaptainAction(String action) {
         if (action.startsWith("🔄")) {
             refreshLiveDriversTable();
-            cLog("Live tracking refreshed. Active sessions updated.");
+            cLog("Live sync executed. Active sessions updated.");
 
         } else if (action.startsWith("📱")) {
             sendDepartureSMS();
@@ -304,6 +388,18 @@ public class ValetPulseCaptainGUI extends JFrame {
         } else if (action.startsWith("📊")) {
             exportRevenueReport();
         }
+    }
+
+    private void sendDepartureSMSForDriver(String driver, String plate, String phone, String slot, String left) {
+        cLog("📱 SMS Sent to " + driver + " (" + phone + ") for " + plate);
+        JOptionPane.showMessageDialog(this,
+            "📱 SMS Warning Dispatched!\n\n"
+            + "Recipient : " + driver + " (" + phone + ")\n"
+            + "Vehicle   : " + plate + "\n"
+            + "Slot      : " + slot + "\n\n"
+            + "Message Content:\n"
+            + "'ValetPulse Alert: Vehicle " + plate + " in " + slot + " has " + left + ". Please discharge or extend slot duration.'",
+            "SMS Warning Dispatched", JOptionPane.INFORMATION_MESSAGE);
     }
 
     private void sendDepartureSMS() {
@@ -330,15 +426,8 @@ public class ValetPulseCaptainGUI extends JFrame {
         JOptionPane.showMessageDialog(this, log.toString(), "Automated SMS Warning System", JOptionPane.INFORMATION_MESSAGE);
     }
 
-    private void initiateOTPVerification() {
-        String plate = JOptionPane.showInputDialog(this, "Enter vehicle plate for 2-Step OTP challenge:");
-        if (plate == null || plate.isBlank()) return;
-        plate = plate.trim().toUpperCase();
-
-        User u = findUserByPlate(plate);
-        String phone = u != null ? u.getPhoneNumber() : "+91-9876543210";
+    private void initiateOTPVerificationForPlate(String plate, String phone) {
         String otp = String.valueOf(100000 + new Random().nextInt(900000));
-
         cLog("2-Step Verification initiated for " + plate + " | Phone: " + phone + " | OTP: " + otp);
 
         JOptionPane.showMessageDialog(this,
@@ -359,11 +448,17 @@ public class ValetPulseCaptainGUI extends JFrame {
         }
     }
 
-    private void dispatchPolice112() {
-        String plate = JOptionPane.showInputDialog(this, "Enter vehicle plate for Emergency Police 112 Dispatch:");
+    private void initiateOTPVerification() {
+        String plate = JOptionPane.showInputDialog(this, "Enter vehicle plate for 2-Step OTP challenge:");
         if (plate == null || plate.isBlank()) return;
         plate = plate.trim().toUpperCase();
 
+        User u = findUserByPlate(plate);
+        String phone = u != null ? u.getPhoneNumber() : "+91-9876543210";
+        initiateOTPVerificationForPlate(plate, phone);
+    }
+
+    private void dispatchPolice112ForPlate(String plate) {
         int confirm = JOptionPane.showConfirmDialog(this,
             "🚨 CONFIRM EMERGENCY POLICE 112 DISPATCH\n\n"
             + "Target Vehicle : " + plate + "\n"
@@ -385,11 +480,14 @@ public class ValetPulseCaptainGUI extends JFrame {
             "Police Alert Sent", JOptionPane.ERROR_MESSAGE);
     }
 
-    private void forceEraseSession() {
-        String plate = JOptionPane.showInputDialog(this, "Enter vehicle plate to manual clear/erase session:");
+    private void dispatchPolice112() {
+        String plate = JOptionPane.showInputDialog(this, "Enter vehicle plate for Emergency Police 112 Dispatch:");
         if (plate == null || plate.isBlank()) return;
         plate = plate.trim().toUpperCase();
+        dispatchPolice112ForPlate(plate);
+    }
 
+    private void forceEraseSessionForPlate(String plate) {
         Bill bill = parking.checkout(plate);
         if (bill != null) {
             cLog("🧹 Active session for vehicle " + plate + " ERASED. Slot #" + bill.getSpaceId() + " released.");
@@ -398,6 +496,13 @@ public class ValetPulseCaptainGUI extends JFrame {
         } else {
             JOptionPane.showMessageDialog(this, "No active session found for plate " + plate, "Notice", JOptionPane.WARNING_MESSAGE);
         }
+    }
+
+    private void forceEraseSession() {
+        String plate = JOptionPane.showInputDialog(this, "Enter vehicle plate to manual clear/erase session:");
+        if (plate == null || plate.isBlank()) return;
+        plate = plate.trim().toUpperCase();
+        forceEraseSessionForPlate(plate);
     }
 
     private void exportRevenueReport() {
@@ -411,10 +516,6 @@ public class ValetPulseCaptainGUI extends JFrame {
             "Revenue Summary", JOptionPane.INFORMATION_MESSAGE);
     }
 
-    /**
-     * HIGH CONTRAST CUSTOM PAINTED PILL BUTTONS
-     * Fixes Windows Native L&F color override issues.
-     */
     private JButton buildPillButton(String text) {
         JButton b = new JButton(text) {
             @Override protected void paintComponent(Graphics g) {
@@ -459,7 +560,6 @@ public class ValetPulseCaptainGUI extends JFrame {
 
     public static void launch() {
         try {
-            // Use Cross-Platform L&F to prevent Windows L&F color overrides
             UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());
         } catch (Exception ignored) {}
         SwingUtilities.invokeLater(() -> new ValetPulseCaptainGUI().setVisible(true));
