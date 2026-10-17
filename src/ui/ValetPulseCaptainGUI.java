@@ -30,6 +30,7 @@ public class ValetPulseCaptainGUI extends JFrame {
     private final BillingService     billing     = new BillingService();
     private final SecurityService    security    = new SecurityService();
     private final DatabaseManager    db          = new DatabaseManager();
+    private final server.ValetPulseServer mobileServer = new server.ValetPulseServer(db);
     private ParkingSite              parkingSite;
 
     // High Contrast Theme Palette
@@ -127,6 +128,7 @@ public class ValetPulseCaptainGUI extends JFrame {
         String[] captainActs = {
             "⚙ Configure Parking",
             "🔄 Sync Live Drivers",
+            "🌐 Mobile Cloud Gateway",
             "👥 User Registry & Reports",
             "💰 Revenue Dashboard",
             "📱 Send 2-Hr Timed SMS",
@@ -257,6 +259,14 @@ public class ValetPulseCaptainGUI extends JFrame {
         timer.start();
 
         cLog("ValetPulse Captain Console ready. Real-time Live Sync active (3s intervals).");
+
+        // Auto-start Mobile Cloud Server on port 8080
+        new Thread(() -> {
+            boolean ok = mobileServer.start(8080);
+            if (ok) {
+                cLog("🌐 Mobile Cloud Gateway active: http://" + server.ValetPulseServer.getLocalIpAddress() + ":8080");
+            }
+        }).start();
     }
 
     private void initCaptainData() {
@@ -444,6 +454,9 @@ public class ValetPulseCaptainGUI extends JFrame {
             refreshLiveDriversTable();
             cLog("Live sync executed. Active sessions updated.");
 
+        } else if (action.startsWith("🌐")) {
+            openMobileServerModal();
+
         } else if (action.startsWith("👥")) {
             openUserReportDialog();
 
@@ -461,6 +474,56 @@ public class ValetPulseCaptainGUI extends JFrame {
 
         } else if (action.startsWith("🧹")) {
             forceEraseSession();
+        }
+    }
+
+    private void openMobileServerModal() {
+        if (!mobileServer.isRunning()) {
+            mobileServer.start(8080);
+        }
+        String localIp = server.ValetPulseServer.getLocalIpAddress();
+        String localUrl = "http://" + localIp + ":8080/";
+
+        String msg = "🌐 VALETPULSE MOBILE CLOUD GATEWAY\n\n"
+                + "Status: 🟢 ACTIVE & LISTENING on Port 8080\n\n"
+                + "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+                + "📱 OPTION 1: LOCAL WI-FI / HOTSPOT ACCESS\n"
+                + "If your phone is on the same Wi-Fi / Laptop Hotspot:\n"
+                + "Open this URL in Chrome or Safari on your phone:\n"
+                + "👉 " + localUrl + "\n\n"
+                + "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+                + "🌍 OPTION 2: PUBLIC CLOUD ACCESS (Via ngrok / 4G / 5G)\n"
+                + "If your phone is on Mobile Data (4G/5G):\n"
+                + "1. Open a new PowerShell terminal on this PC.\n"
+                + "2. Run: ngrok http 8080\n"
+                + "   (or: ssh -p 443 -R0:localhost:8080 a.pinggy.io)\n"
+                + "3. Open the generated HTTPS URL on your phone!\n\n"
+                + "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+                + "📲 INSTALL AS MOBILE APP ON PHONE:\n"
+                + "• Android: Tap 'Install App' banner or Chrome 3-dots -> 'Add to Home screen'\n"
+                + "• iPhone : Tap Safari Share button -> 'Add to Home Screen'\n\n"
+                + "Any booking or payment on your phone will sync live to this screen!";
+
+        int opt = JOptionPane.showOptionDialog(
+                this,
+                msg,
+                "ValetPulse Mobile Cloud Gateway",
+                JOptionPane.YES_NO_CANCEL_OPTION,
+                JOptionPane.INFORMATION_MESSAGE,
+                null,
+                new String[]{"📋 Copy Mobile URL", "🌐 Open on PC", "Close"},
+                "📋 Copy Mobile URL"
+        );
+
+        if (opt == 0) {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(localUrl), null);
+            JOptionPane.showMessageDialog(this, "Copied " + localUrl + " to clipboard!", "Copied", JOptionPane.INFORMATION_MESSAGE);
+        } else if (opt == 1) {
+            if (Desktop.isDesktopSupported()) {
+                try {
+                    Desktop.getDesktop().browse(new java.net.URI("http://localhost:8080/"));
+                } catch (Exception ignored) {}
+            }
         }
     }
 
