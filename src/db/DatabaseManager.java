@@ -314,4 +314,132 @@ public class DatabaseManager {
         }
         return sessions;
     }
+
+    // ─────────────────────── USER STATS & ANALYTICS ───────────────────────
+
+    public static class UserStats {
+        public String username;
+        public String plate;
+        public String phone;
+        public User.Role role;
+        public int totalBookings;
+        public double totalSpent;
+        public LocalDateTime lastVisit;
+        public boolean isCurrentlyParked;
+
+        public UserStats(String username, String plate, String phone, User.Role role) {
+            this.username = username;
+            this.plate = plate;
+            this.phone = phone;
+            this.role = role;
+            this.totalBookings = 0;
+            this.totalSpent = 0.0;
+            this.lastVisit = null;
+            this.isCurrentlyParked = false;
+        }
+    }
+
+    /**
+     * Cross-references users with bills and active sessions to compute rich stats.
+     */
+    public List<UserStats> getUserStatistics() {
+        Map<String, User> users = loadUsers();
+        List<Bill> bills = loadBills();
+        Map<Integer, ParkingSession> sessions = loadParkingSessions();
+
+        // Build set of currently parked plates
+        Set<String> parkedPlates = new HashSet<>();
+        for (ParkingSession s : sessions.values()) {
+            if (s.getStatus() == ParkingSpace.Status.OCCUPIED && s.getPlateNumber() != null) {
+                parkedPlates.add(s.getPlateNumber().trim().toUpperCase());
+            }
+        }
+
+        List<UserStats> statsList = new ArrayList<>();
+        for (User u : users.values()) {
+            UserStats stat = new UserStats(u.getUsername(), u.getVehiclePlate(), u.getPhoneNumber(), u.getRole());
+            String userPlate = u.getVehiclePlate() == null ? "" : u.getVehiclePlate().trim().toUpperCase();
+
+            if (!userPlate.isEmpty() && parkedPlates.contains(userPlate)) {
+                stat.isCurrentlyParked = true;
+            }
+
+            for (Bill b : bills) {
+                String billPlate = b.getPlateNumber() == null ? "" : b.getPlateNumber().trim().toUpperCase();
+                if (!userPlate.isEmpty() && userPlate.equalsIgnoreCase(billPlate)) {
+                    stat.totalBookings++;
+                    stat.totalSpent += b.getTotalAmount();
+                    LocalDateTime out = b.getCheckOut() != null ? b.getCheckOut() : b.getCheckIn();
+                    if (out != null && (stat.lastVisit == null || out.isAfter(stat.lastVisit))) {
+                        stat.lastVisit = out;
+                    }
+                }
+            }
+            statsList.add(stat);
+        }
+
+        // Sort: active parked first, then highest spent
+        statsList.sort((a, b) -> {
+            if (a.isCurrentlyParked != b.isCurrentlyParked) {
+                return a.isCurrentlyParked ? -1 : 1;
+            }
+            return Double.compare(b.totalSpent, a.totalSpent);
+        });
+
+        return statsList;
+    }
+
+    // ─────────────────────── REVENUE SUMMARY & ANALYTICS ───────────────────────
+
+    public static class RevenueSummary {
+        public double totalRevenue = 0.0;
+        public int totalBillsCount = 0;
+        public double carRevenue = 0.0;
+        public int carCount = 0;
+        public double bikeRevenue = 0.0;
+        public int bikeCount = 0;
+        public double todayRevenue = 0.0;
+        public int todayCount = 0;
+        public Map<String, Double> paymentMethodTotals = new LinkedHashMap<>();
+        public Map<String, Integer> paymentMethodCounts = new LinkedHashMap<>();
+    }
+
+    public RevenueSummary getRevenueSummary() {
+        List<Bill> bills = loadBills();
+        RevenueSummary summary = new RevenueSummary();
+        LocalDateTime todayStart = LocalDateTime.now().withHour(0).withMinute(0).withSecond(0).withNano(0);
+
+        for (Bill b : bills) {
+            double amt = b.getTotalAmount();
+            summary.totalRevenue += amt;
+            summary.totalBillsCount++;
+
+            String type = b.getVehicleType() != null ? b.getVehicleType().toUpperCase() : "CAR";
+            if (type.contains("CAR")) {
+                summary.carRevenue += amt;
+                summary.carCount++;
+            } else {
+                summary.bikeRevenue += amt;
+                summary.bikeCount++;
+            }
+
+            if (b.getCheckOut() != null && b.getCheckOut().isAfter(todayStart)) {
+                summary.todayRevenue += amt;
+                summary.todayCount++;
+            }
+
+            String method = b.getPaymentMethod();
+            if (method == null || method.isBlank() || method.equalsIgnoreCase("PENDING")) {
+                method = "Unassigned / Pending";
+            }
+            summary.paymentMethodTotals.put(method, summary.paymentMethodTotals.getOrDefault(method, 0.0) + amt);
+            summary.paymentMethodCounts.put(method, summary.paymentMethodCounts.getOrDefault(method, 0) + 1);
+        }
+
+        return summary;
+    }
+
+    public ReportManager getReportManager() {
+        return new ReportManager(this);
+    }
 }

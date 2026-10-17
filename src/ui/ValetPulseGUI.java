@@ -7,6 +7,8 @@ import service.*;
 import service.SecurityService.OverstayIncident;
 import algorithms.*;
 import db.DatabaseManager;
+import db.ReportManager;
+import java.io.File;
 
 import javax.swing.*;
 import javax.swing.border.*;
@@ -495,8 +497,10 @@ public class ValetPulseGUI extends JFrame {
         StringBuilder sb = new StringBuilder();
         double total = 0;
         int count = 0;
+        List<Bill> userBills = new ArrayList<>();
         for (Bill b : all) {
             if (plate.equals(b.getPlateNumber())) {
+                userBills.add(b);
                 sb.append("BILL-").append(String.format("%04d", b.getBillId()))
                   .append("  Rs.").append(String.format("%.2f", b.getTotalAmount()))
                   .append("  ").append(b.getPaymentStatus()).append("\n");
@@ -507,8 +511,33 @@ public class ValetPulseGUI extends JFrame {
         if (count == 0) { info("No billing history for " + plate); return; }
         sb.append("\n─────────────────────────────\n");
         sb.append("Total spent: Rs.").append(String.format("%.2f", total));
-        info("Billing History — " + plate + "\n\n" + sb);
+
+        int choice = JOptionPane.showOptionDialog(this,
+            "Billing History — " + plate + "\n\n" + sb,
+            "My Billing History",
+            JOptionPane.YES_NO_OPTION,
+            JOptionPane.INFORMATION_MESSAGE,
+            null,
+            new String[]{"📄 Export Expense Report", "Close"},
+            "Close");
+
+        if (choice == 0) {
+            exportDriverReport(userBills);
+        }
         dLog("> Viewed " + count + " bill(s).");
+    }
+
+    private void exportDriverReport(List<Bill> userBills) {
+        try {
+            ReportManager rm = db.getReportManager();
+            File file = rm.exportRevenueReportHtml(userBills, selectedSite);
+            JOptionPane.showMessageDialog(this,
+                "✅ Personal Parking Expense Report Generated!\n\nFile:\n" + file.getAbsolutePath(),
+                "Expense Report Exported", JOptionPane.INFORMATION_MESSAGE);
+            if (Desktop.isDesktopSupported()) Desktop.getDesktop().browse(file.toURI());
+        } catch (Exception ex) {
+            warn("Could not export report: " + ex.getMessage());
+        }
     }
 
     private void doNavigate() {

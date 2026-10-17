@@ -127,11 +127,12 @@ public class ValetPulseCaptainGUI extends JFrame {
         String[] captainActs = {
             "⚙ Configure Parking",
             "🔄 Sync Live Drivers",
+            "👥 User Registry & Reports",
+            "💰 Revenue Dashboard",
             "📱 Send 2-Hr Timed SMS",
             "🔑 2-Step OTP Verification",
             "🚨 Police 112 Dispatch",
-            "🧹 Erase Session (Force Leave)",
-            "📊 Export Revenue Report"
+            "🧹 Erase Session (Force Leave)"
         };
 
         for (String a : captainActs) {
@@ -337,6 +338,7 @@ public class ValetPulseCaptainGUI extends JFrame {
         String[] options = {
             "📱 Send Departure Warning SMS",
             "🔑 Initiate 2-Step OTP Verification",
+            "📄 Share Driver Visit Report",
             "🚨 Dispatch Police (112)",
             "📞 View Contact Info",
             "🧹 Force Discharge & Erase Session",
@@ -368,8 +370,10 @@ public class ValetPulseCaptainGUI extends JFrame {
         } else if (choice == 1) {
             initiateOTPVerificationForPlate(plate, phone);
         } else if (choice == 2) {
-            dispatchPolice112ForPlate(plate);
+            shareDriverVisitReport(driver, plate, phone);
         } else if (choice == 3) {
+            dispatchPolice112ForPlate(plate);
+        } else if (choice == 4) {
             JOptionPane.showMessageDialog(this,
                 "📞 Driver Contact Info:\n\n"
                 + "Driver   : " + driver + "\n"
@@ -377,8 +381,51 @@ public class ValetPulseCaptainGUI extends JFrame {
                 + "Phone    : " + phone + "\n"
                 + "Status   : " + status,
                 "Contact Details", JOptionPane.INFORMATION_MESSAGE);
-        } else if (choice == 4) {
+        } else if (choice == 5) {
             forceEraseSessionForPlate(plate);
+        }
+    }
+
+    private void shareDriverVisitReport(String driver, String plate, String phone) {
+        cLog("Generating visit history report for " + driver + " (" + plate + ")...");
+        java.util.List<Bill> allBills = db.loadBills();
+        java.util.List<Bill> userBills = new ArrayList<>();
+        double totalSpent = 0;
+        for (Bill b : allBills) {
+            if (plate.equalsIgnoreCase(b.getPlateNumber())) {
+                userBills.add(b);
+                totalSpent += b.getTotalAmount();
+            }
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("📋 DRIVER VISIT & BILLING HISTORY REPORT\n");
+        sb.append("=========================================\n");
+        sb.append("Driver Name     : ").append(driver).append("\n");
+        sb.append("Vehicle Plate   : ").append(plate).append("\n");
+        sb.append("Contact Phone   : ").append(phone).append("\n");
+        sb.append("Total Visits    : ").append(userBills.size()).append("\n");
+        sb.append("Total Amount    : Rs. ").append(String.format("%.2f", totalSpent)).append("\n\n");
+        sb.append("Recent Invoices:\n");
+        for (Bill b : userBills) {
+            sb.append(String.format("  • BILL-%04d | Rs. %.2f | %s | %s%n",
+                    b.getBillId(), b.getTotalAmount(), b.getPaymentStatus(), b.getPaymentMethod()));
+        }
+
+        int opt = JOptionPane.showOptionDialog(this,
+                sb.toString(),
+                "Driver Report — " + driver,
+                JOptionPane.YES_NO_CANCEL_OPTION,
+                JOptionPane.INFORMATION_MESSAGE,
+                null,
+                new String[]{"👥 Open Full Registry", "📋 Copy Text", "Close"},
+                "👥 Open Full Registry");
+
+        if (opt == 0) {
+            openUserReportDialog();
+        } else if (opt == 1) {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(sb.toString()), null);
+            JOptionPane.showMessageDialog(this, "Copied driver report to clipboard!", "Copied", JOptionPane.INFORMATION_MESSAGE);
         }
     }
 
@@ -397,6 +444,12 @@ public class ValetPulseCaptainGUI extends JFrame {
             refreshLiveDriversTable();
             cLog("Live sync executed. Active sessions updated.");
 
+        } else if (action.startsWith("👥")) {
+            openUserReportDialog();
+
+        } else if (action.startsWith("💰") || action.startsWith("📊")) {
+            openRevenueAnalyticsDialog();
+
         } else if (action.startsWith("📱")) {
             sendDepartureSMS();
 
@@ -408,10 +461,19 @@ public class ValetPulseCaptainGUI extends JFrame {
 
         } else if (action.startsWith("🧹")) {
             forceEraseSession();
-
-        } else if (action.startsWith("📊")) {
-            exportRevenueReport();
         }
+    }
+
+    private void openUserReportDialog() {
+        cLog("Opening User Registry & Driver Reports dialog...");
+        UserReportDialog dlg = new UserReportDialog(this, db, parkingSite);
+        dlg.setVisible(true);
+    }
+
+    private void openRevenueAnalyticsDialog() {
+        cLog("Opening Revenue Analytics & Financial Audit Ledger...");
+        RevenueAnalyticsDialog dlg = new RevenueAnalyticsDialog(this, db, parkingSite);
+        dlg.setVisible(true);
     }
 
     /** First launch asks the mall/complex administrator to define its parking station. */
@@ -602,14 +664,7 @@ public class ValetPulseCaptainGUI extends JFrame {
     }
 
     private void exportRevenueReport() {
-        double total = billing.getTotalRevenue();
-        int count = billing.getBillCount();
-        cLog("Revenue Export: Total ₹" + String.format("%.2f", total) + " across " + count + " paid transaction(s).");
-        JOptionPane.showMessageDialog(this,
-            "📊 ValetPulse Captain Revenue Summary\n\n"
-            + "Total Transactions : " + count + "\n"
-            + "Total Revenue      : Rs. " + String.format("%.2f", total),
-            "Revenue Summary", JOptionPane.INFORMATION_MESSAGE);
+        openRevenueAnalyticsDialog();
     }
 
     private JButton buildPillButton(String text) {
