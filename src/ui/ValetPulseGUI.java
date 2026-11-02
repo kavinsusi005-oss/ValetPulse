@@ -404,7 +404,18 @@ public class ValetPulseGUI extends JFrame {
             if (selectedSite == null && !chooseParkingDestination()) return;
             // Always allocate against the latest shared snapshot, not stale local memory.
             parking.restoreParkingSessions(db.loadParkingSessions());
-            Vehicle v = new Vehicle(currentUser.getVehiclePlate(),
+            
+            String plate = currentUser.getVehiclePlate();
+            if (parking.hasActiveSlot(plate)) {
+                ParkingSpace active = parking.getOccupiedSpaceByPlate(plate);
+                warn("🚫 ACTIVE VEHICLE DETECTED!\n\n"
+                    + "Your vehicle (" + plate + ") is already parked in Space #" + (active != null ? active.getId() : "N/A") + ".\n\n"
+                    + "A driver cannot assign more than 1 vehicle / slot at a time.\n"
+                    + "Please checkout and pay for your current slot before assigning another.");
+                return;
+            }
+
+            Vehicle v = new Vehicle(plate,
                                     VehicleType.valueOf(type),
                                     currentUser.getUsername());
             ParkingSpace s = parking.assignSlot(v);

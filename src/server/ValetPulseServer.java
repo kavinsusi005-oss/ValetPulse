@@ -262,6 +262,14 @@ public class ValetPulseServer {
 
             // Update Parking Session (Slot Occupancy) in DatabaseManager
             Map<Integer, ParkingSession> sessions = db.loadParkingSessions();
+
+            // Constraint: A driver cannot assign more than 1 vehicle at a time
+            for (ParkingSession ps : sessions.values()) {
+                if (ps.getStatus() == ParkingSpace.Status.OCCUPIED && plate.equalsIgnoreCase(ps.getPlateNumber())) {
+                    sendJson(ex, 400, "{\"success\":false,\"error\":\"Vehicle " + escapeJson(plate) + " already occupies active Space #" + ps.getSpaceId() + ". A driver cannot assign more than 1 vehicle at a time. Please checkout before booking another slot.\"}");
+                    return;
+                }
+            }
             LocalDateTime checkIn = LocalDateTime.now();
             sessions.put(spaceId, new ParkingSession(spaceId, ParkingSpace.Status.OCCUPIED, plate, checkIn));
 

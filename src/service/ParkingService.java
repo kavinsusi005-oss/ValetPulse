@@ -71,8 +71,20 @@ public class ParkingService {
     /**
      * Driver: assign nearest free space matching vehicle type.
      * PriorityQueue polls the space with smallest distanceFromEntrance.
+     * Enforces the rule: A driver cannot assign more than 1 vehicle at a time.
      */
     public ParkingSpace assignSlot(Vehicle vehicle) {
+        if (vehicle == null) return null;
+        String plate = vehicle.getPlateNumber();
+
+        // Enforce: A driver should not assign more than 1 vehicle at a time
+        if (hasActiveSlot(plate)) {
+            ParkingSpace active = getOccupiedSpaceByPlate(plate);
+            System.out.println("  [!] Vehicle " + plate + " already occupies Space #" 
+                + (active != null ? active.getId() : "N/A") + ". A driver cannot assign more than 1 vehicle at a time.");
+            return null;
+        }
+
         String needed = vehicle.getType().name();
 
         // Temporarily hold non-matching spaces so we can re-insert them
@@ -98,6 +110,25 @@ public class ParkingService {
             System.out.println("  [!] No free " + needed + " space available.");
         }
         return assigned;
+    }
+
+    /** Checks whether a vehicle with this plate number is already occupying an active slot. */
+    public boolean hasActiveSlot(String plateNumber) {
+        return getOccupiedSpaceByPlate(plateNumber) != null;
+    }
+
+    /** Finds the occupied space for a given vehicle plate number, or null if none. */
+    public ParkingSpace getOccupiedSpaceByPlate(String plateNumber) {
+        if (plateNumber == null || plateNumber.isBlank()) return null;
+        for (ParkingLot lot : lots) {
+            for (ParkingSpace space : lot.getSpaces()) {
+                if (space.getStatus() == Status.OCCUPIED && 
+                    plateNumber.equalsIgnoreCase(space.getOccupiedByPlate())) {
+                    return space;
+                }
+            }
+        }
+        return null;
     }
 
     /** 

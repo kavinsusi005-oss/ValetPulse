@@ -890,8 +890,22 @@
       goToStep(2);
     }
 
+    let latestSlotsData = [];
+
+    function getDriverActiveSlot(plate) {
+      if (!plate || !latestSlotsData || latestSlotsData.length === 0) return null;
+      plate = plate.trim().toUpperCase();
+      return latestSlotsData.find(s => s.status === 'OCCUPIED' && s.plate && s.plate.trim().toUpperCase() === plate);
+    }
+
     function proceedToPriceStep() {
       if (!selectedSlotId) return;
+      const plate = getDriverPlate();
+      const activeSlot = getDriverActiveSlot(plate);
+      if (activeSlot) {
+        alert(`🚫 ACTIVE BOOKING DETECTED!\n\nYour vehicle (${plate}) is already parked in Slot ${activeSlot.label}.\n\nA driver cannot assign more than 1 vehicle at a time.\nPlease checkout from your current slot before booking another.`);
+        return;
+      }
       closeFloatCard();
       document.getElementById('price-card-slot-id').innerText = `Slot ${selectedSlotName}`;
       document.getElementById('price-slot-name').innerText = `Slot ${selectedSlotName} (${selectedSlotType})`;
@@ -929,6 +943,12 @@
       const phone = (document.getElementById('driver-phone-num')?.value || '+91-9876543210').trim();
       const driver = (document.getElementById('driver-full-name')?.value || 'Mobile Driver').trim();
 
+      const activeSlot = getDriverActiveSlot(plate);
+      if (activeSlot) {
+        alert(`🚫 ACTIVE BOOKING RESTRICTION:\n\nYour vehicle (${plate}) is already parked in Slot ${activeSlot.label}.\nA driver cannot assign more than 1 vehicle at a time.\nPlease checkout from Slot ${activeSlot.label} before booking another slot.`);
+        return;
+      }
+
       // Map slot name like A1 to spaceId (A1..A10 = 1..10, B1..B10 = 11..20, etc.)
       let spaceId = 1;
       if (selectedSlotName && selectedSlotName.length >= 2) {
@@ -959,9 +979,14 @@
           goToStep(5);
           loadLiveSlots();
           return;
+        } else {
+          const errData = await response.json().catch(() => ({}));
+          const errMsg = errData.error || errData.message || "A driver cannot assign more than 1 vehicle at a time.";
+          alert("🚫 BOOKING RESTRICTION:\n\n" + errMsg);
+          return;
         }
       } catch (err) {
-        console.log('Mobile server offline or standalone preview mode:', err);
+        console.log('Mobile server offline or error:', err);
       }
 
       // Offline preview fallback
@@ -978,6 +1003,7 @@
         const res = await fetch('/api/slots', { headers: { 'X-Pinggy-No-Screen': 'true' } });
         if (!res.ok) return;
         const slots = await res.json();
+        latestSlotsData = slots;
         slots.forEach(s => {
           const btn = document.getElementById(`seat-${s.label}`);
           if (btn) {
