@@ -200,7 +200,13 @@ public class ValetPulseCaptainGUI extends JFrame {
                 l.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
                 String status = String.valueOf(t.getValueAt(r, 7));
 
-                if (status.contains("OVERSTAY")) {
+                if (status.contains("VERIFIED")) {
+                    l.setBackground(new Color(0x06, 0x4E, 0x3B)); // Emerald 900
+                    l.setForeground(new Color(0x34, 0xD3, 0x99)); // Emerald 400
+                } else if (status.contains("OTP")) {
+                    l.setBackground(new Color(0x1E, 0x3A, 0x8A)); // Blue 900
+                    l.setForeground(new Color(0x93, 0xC5, 0xFD)); // Blue 300
+                } else if (status.contains("OVERSTAY")) {
                     l.setBackground(new Color(0x99, 0x1B, 0x1B)); // Red 800
                     l.setForeground(TEXT_WHITE);
                 } else if (status.contains("WARNING")) {
@@ -318,7 +324,19 @@ public class ValetPulseCaptainGUI extends JFrame {
                     LocalDateTime limit   = checkIn.plusHours(2);
                     long minsLeft = java.time.Duration.between(now, limit).toMinutes();
 
-                    String statusStr = minsLeft <= 0 ? "⚠️ OVERSTAY EXCEEDED" : (minsLeft <= 15 ? "⏳ SMS WARNING SENT" : "OK (PARKED)");
+                    DatabaseManager.OtpChallenge otpStat = db.getOtpForPlate(plate);
+                    String statusStr;
+                    if (otpStat != null && "VERIFIED".equalsIgnoreCase(otpStat.getStatus())) {
+                        statusStr = "✅ VERIFIED SAFE";
+                    } else if (otpStat != null && "PENDING".equalsIgnoreCase(otpStat.getStatus())) {
+                        statusStr = "🔑 AWAITING OTP MATCH";
+                    } else if (minsLeft <= 0) {
+                        statusStr = "⚠️ OVERSTAY EXCEEDED";
+                    } else if (minsLeft <= 15) {
+                        statusStr = "⏳ SMS WARNING SENT";
+                    } else {
+                        statusStr = "OK (PARKED)";
+                    }
 
                     activeDriversModel.addRow(new Object[]{
                         plate, driverName, phone, "Slot #" + s.getId(),
@@ -645,29 +663,77 @@ public class ValetPulseCaptainGUI extends JFrame {
     }
 
     private void initiateOTPVerificationForPlate(String plate, String phone) {
-        String otp = String.valueOf(100000 + new Random().nextInt(900000));
-        cLog("2-Step Verification initiated for " + plate + " | Phone: " + phone + " | OTP: " + otp);
+        User u = findUserByPlate(plate);
+        String driverName = u != null ? u.getUsername() : "Driver (" + plate + ")";
 
-        JOptionPane.showMessageDialog(this,
-            "🔑 2-Step Emergency Verification Challenge\n\n"
-            + "Target Vehicle : " + plate + "\n"
-            + "Driver Phone   : " + phone + "\n"
-            + "Generated OTP  : " + otp + "\n\n"
-            + "(In production, OTP challenge is transmitted via Twilio SMS API)",
-            "ValetPulse Security Verification", JOptionPane.WARNING_MESSAGE);
-
-        String inputOtp = JOptionPane.showInputDialog(this, "Enter OTP received from driver:");
-        if (otp.equals(inputOtp != null ? inputOtp.trim() : "")) {
-            cLog("✅ 2-Step Verification PASSED for " + plate + ". Driver identity confirmed.");
-            JOptionPane.showMessageDialog(this, "✅ Verification Successful!\n\nDriver confirmed safe for vehicle " + plate + ".", "Verified", JOptionPane.INFORMATION_MESSAGE);
+        DatabaseManager.OtpChallenge existing = db.getPendingOtpForPlate(plate);
+        if (existing == null) {
+            String otp = String.valueOf(100000 + new Random().nextInt(900000));
+            db.saveOtpChallenge(plate, driverName, otp);
+            cLog("🔑 2-Step Verification OTP dispatched to driver " + driverName + " (" + plate + "). Code sent to driver's account alone.");
         } else {
-            cLog("❌ 2-Step Verification FAILED for " + plate + ". Unverified driver.");
-            JOptionPane.showMessageDialog(this, "❌ Verification Failed!\n\nIncorrect OTP. Security alert remains active.", "Verification Failed", JOptionPane.ERROR_MESSAGE);
+            cLog("🔑 Existing pending OTP challenge active for driver " + driverName + " (" + plate + ").");
         }
+
+        // Inform Captain that the OTP is visible ONLY on the driver's screen
+        String infoMsg = "🔑 2-STEP VERIFICATION CHALLENGE DISPATCHED\n\n"
+                + "Target Vehicle : " + plate + "\n"
+                + "Driver Account : " + driverName + " (" + phone + ")\n\n"
+                + "🔒 The 6-digit verification code has been dispatched to this driver's account ALONE.\n"
+                + "It is visible ONLY on the logged-in driver's screen.\n\n"
+                + "Ask the driver to read out or show the verification number from their phone/screen.";
+
+        JOptionPane.showMessageDialog(this, infoMsg, "OTP Sent to Driver's Account", JOptionPane.INFORMATION_MESSAGE);
+
+        // Prompt Captain to enter the OTP received from driver
+        String inputOtp = JOptionPane.showInputDialog(this, 
+                "Enter the 6-digit verification OTP received from driver " + driverName + " (" + plate + "):",
+                "Verify Driver Code", JOptionPane.QUESTION_MESSAGE);
+
+        if (inputOtp == null || inputOtp.isBlank()) {
+            cLog("Verification paused for " + plate + ". OTP challenge remains active on driver's screen.");
+            refreshLiveDriversTable();
+            return;
+        }
+
+        boolean matches = db.verifyOtp(plate, inputOtp.trim());
+        if (matches) {
+            cLog("✅ 2-Step Verification PASSED for " + plate + ". Driver identity confirmed.");
+            JOptionPane.showMessageDialog(this,
+                    "✅ 2-STEP VERIFICATION PASSED!\n\n"
+                    + "The OTP entered matches the code received by the driver.\n"
+                    + "Driver " + driverName + " (" + plate + ") identity is CONFIRMED SAFE.",
+                    "Verification Successful", JOptionPane.INFORMATION_MESSAGE);
+        } else {
+            cLog("❌ 2-Step Verification FAILED for " + plate + ". Incorrect OTP entered.");
+            JOptionPane.showMessageDialog(this,
+                    "❌ VERIFICATION FAILED!\n\n"
+                    + "The OTP you entered does NOT match the code sent to the driver's screen.\n"
+                    + "Security alert remains active for vehicle " + plate + ".",
+                    "Verification Failed", JOptionPane.ERROR_MESSAGE);
+        }
+        refreshLiveDriversTable();
     }
 
     private void initiateOTPVerification() {
-        String plate = JOptionPane.showInputDialog(this, "Enter vehicle plate for 2-Step OTP challenge:");
+        int rows = activeDriversModel.getRowCount();
+        String plate = null;
+        if (rows > 0) {
+            String[] plates = new String[rows];
+            for (int i = 0; i < rows; i++) {
+                plates[i] = (String) activeDriversModel.getValueAt(i, 0) + " (" + activeDriversModel.getValueAt(i, 1) + ")";
+            }
+            int choice = JOptionPane.showOptionDialog(this,
+                    "Select driver to send 2-Step Verification OTP:",
+                    "2-Step OTP Verification",
+                    JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, plates, plates[0]);
+            if (choice >= 0 && choice < rows) {
+                plate = (String) activeDriversModel.getValueAt(choice, 0);
+            }
+        }
+        if (plate == null) {
+            plate = JOptionPane.showInputDialog(this, "Enter vehicle plate for 2-Step OTP challenge:");
+        }
         if (plate == null || plate.isBlank()) return;
         plate = plate.trim().toUpperCase();
 

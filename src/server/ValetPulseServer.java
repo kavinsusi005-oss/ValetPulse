@@ -51,6 +51,7 @@ public class ValetPulseServer {
             server.createContext("/api/book", new BookApiHandler());
             server.createContext("/api/checkout", new CheckoutApiHandler());
             server.createContext("/api/status", new StatusApiHandler());
+            server.createContext("/api/otp", new OtpApiHandler());
 
             server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
             server.start();
@@ -370,6 +371,73 @@ public class ValetPulseServer {
     private class StatusApiHandler implements HttpHandler {
         @Override public void handle(HttpExchange ex) throws IOException {
             sendJson(ex, 200, "{\"status\":\"ONLINE\",\"version\":\"ValetPulse 2.0 Mobile Gateway\",\"serverTime\":\"" + LocalDateTime.now() + "\"}");
+        }
+    }
+
+    /** GET /api/otp?plate=... OR POST /api/otp (verify) */
+    private class OtpApiHandler implements HttpHandler {
+        @Override public void handle(HttpExchange ex) throws IOException {
+            if ("OPTIONS".equalsIgnoreCase(ex.getRequestMethod())) {
+                addCorsHeaders(ex);
+                ex.sendResponseHeaders(204, -1);
+                return;
+            }
+
+            if ("GET".equalsIgnoreCase(ex.getRequestMethod())) {
+                String query = ex.getRequestURI().getQuery();
+                String plate = null;
+                if (query != null) {
+                    for (String param : query.split("&")) {
+                        String[] pair = param.split("=", 2);
+                        if (pair.length == 2 && "plate".equalsIgnoreCase(pair[0])) {
+                            try {
+                                plate = URLDecoder.decode(pair[1], StandardCharsets.UTF_8).trim().toUpperCase();
+                            } catch (Exception ignored) {}
+                        }
+                    }
+                }
+
+                if (plate == null || plate.isBlank()) {
+                    sendJson(ex, 400, "{\"error\":\"Plate number query parameter required\"}");
+                    return;
+                }
+
+                DatabaseManager.OtpChallenge challenge = db.getOtpForPlate(plate);
+                if (challenge != null) {
+                    boolean isPending = "PENDING".equalsIgnoreCase(challenge.getStatus());
+                    boolean isVerified = "VERIFIED".equalsIgnoreCase(challenge.getStatus());
+                    String json = String.format(Locale.US,
+                        "{\"plate\":\"%s\",\"hasPending\":%b,\"status\":\"%s\",\"otpCode\":\"%s\",\"driver\":\"%s\",\"message\":\"%s\"}",
+                        escapeJson(challenge.getPlateNumber()),
+                        isPending,
+                        escapeJson(challenge.getStatus()),
+                        isPending ? escapeJson(challenge.getOtpCode()) : "",
+                        escapeJson(challenge.getDriverUsername()),
+                        isPending ? "Security Captain requested 2-step verification. Present this code to the captain."
+                                  : (isVerified ? "✅ Identity successfully verified by Security Captain." : "")
+                    );
+                    sendJson(ex, 200, json);
+                } else {
+                    sendJson(ex, 200, "{\"plate\":\"" + escapeJson(plate) + "\",\"hasPending\":false,\"status\":\"NONE\"}");
+                }
+            } else if ("POST".equalsIgnoreCase(ex.getRequestMethod())) {
+                String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                Map<String, String> params = parseJsonOrForm(body);
+                String plate = params.get("plate");
+                String enteredOtp = params.get("otp");
+                if (plate == null || enteredOtp == null) {
+                    sendJson(ex, 400, "{\"error\":\"plate and otp required\"}");
+                    return;
+                }
+                boolean ok = db.verifyOtp(plate, enteredOtp);
+                if (ok) {
+                    sendJson(ex, 200, "{\"success\":true,\"message\":\"Verification successful! Driver confirmed safe.\"}");
+                } else {
+                    sendJson(ex, 400, "{\"success\":false,\"message\":\"Incorrect OTP. Verification failed.\"}");
+                }
+            } else {
+                sendJson(ex, 405, "{\"error\":\"Method Not Allowed\"}");
+            }
         }
     }
 

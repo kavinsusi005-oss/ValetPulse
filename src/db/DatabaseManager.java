@@ -34,6 +34,7 @@ public class DatabaseManager {
     private static final String BILLS_FILE = DATA_DIR + "/bills.txt";
     private static final String PARKING_SESSIONS_FILE = DATA_DIR + "/parking_sessions.txt";
     private static final String PARKING_SITE_FILE = DATA_DIR + "/parking_site.txt";
+    private static final String OTP_CHALLENGES_FILE = DATA_DIR + "/otp_challenges.txt";
 
     public void ensureDataDir() {
         File dir = new File(DATA_DIR);
@@ -49,7 +50,7 @@ public class DatabaseManager {
         Path sharedDir = Path.of(DATA_DIR).toAbsolutePath().normalize();
         if (legacyDir.equals(sharedDir)) return;
 
-        String[] fileNames = {"users.txt", "reservations.txt", "bills.txt", "parking_sessions.txt", "parking_site.txt"};
+        String[] fileNames = {"users.txt", "reservations.txt", "bills.txt", "parking_sessions.txt", "parking_site.txt", "otp_challenges.txt"};
         for (String fileName : fileNames) {
             Path source = legacyDir.resolve(fileName);
             Path target = sharedDir.resolve(fileName);
@@ -313,6 +314,108 @@ public class DatabaseManager {
             System.out.println("  [!] Error loading parking sessions: " + e.getMessage());
         }
         return sessions;
+    }
+
+    // ─────────────────────── 2-STEP OTP CHALLENGES ───────────────────────
+
+    public static class OtpChallenge {
+        private String plateNumber;
+        private String driverUsername;
+        private String otpCode;
+        private LocalDateTime issuedAt;
+        private String status; // "PENDING", "VERIFIED", "FAILED"
+
+        public OtpChallenge(String plateNumber, String driverUsername, String otpCode, LocalDateTime issuedAt, String status) {
+            this.plateNumber = plateNumber;
+            this.driverUsername = driverUsername;
+            this.otpCode = otpCode;
+            this.issuedAt = issuedAt;
+            this.status = status;
+        }
+
+        public String getPlateNumber() { return plateNumber; }
+        public String getDriverUsername() { return driverUsername; }
+        public String getOtpCode() { return otpCode; }
+        public LocalDateTime getIssuedAt() { return issuedAt; }
+        public String getStatus() { return status; }
+        public void setStatus(String status) { this.status = status; }
+        public boolean isPending() { return "PENDING".equalsIgnoreCase(status); }
+        public boolean isVerified() { return "VERIFIED".equalsIgnoreCase(status); }
+    }
+
+    public synchronized void saveOtpChallenge(String plateNumber, String driverUsername, String otpCode) {
+        ensureDataDir();
+        Map<String, OtpChallenge> challenges = loadOtpChallenges();
+        challenges.put(plateNumber.trim().toUpperCase(), 
+            new OtpChallenge(plateNumber.trim().toUpperCase(), driverUsername, otpCode, LocalDateTime.now(), "PENDING"));
+        writeOtpChallenges(challenges);
+    }
+
+    public synchronized Map<String, OtpChallenge> loadOtpChallenges() {
+        ensureDataDir();
+        Map<String, OtpChallenge> map = new HashMap<>();
+        File file = new File(OTP_CHALLENGES_FILE);
+        if (!file.exists()) return map;
+
+        try (BufferedReader br = new BufferedReader(new FileReader(file))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                String[] p = line.split("\\|", -1);
+                if (p.length >= 5) {
+                    String plate = p[0];
+                    String driver = p[1];
+                    String code = p[2];
+                    LocalDateTime time = LocalDateTime.parse(p[3]);
+                    String status = p[4];
+                    map.put(plate, new OtpChallenge(plate, driver, code, time, status));
+                }
+            }
+        } catch (Exception e) {
+            System.out.println("  [!] Error loading OTP challenges: " + e.getMessage());
+        }
+        return map;
+    }
+
+    public synchronized void writeOtpChallenges(Map<String, OtpChallenge> challenges) {
+        ensureDataDir();
+        try (PrintWriter out = new PrintWriter(new FileWriter(OTP_CHALLENGES_FILE))) {
+            for (OtpChallenge c : challenges.values()) {
+                out.println(c.getPlateNumber() + "|" + c.getDriverUsername() + "|" +
+                            c.getOtpCode() + "|" + c.getIssuedAt() + "|" + c.getStatus());
+            }
+        } catch (IOException e) {
+            System.out.println("  [!] Error writing OTP challenges: " + e.getMessage());
+        }
+    }
+
+    public synchronized OtpChallenge getPendingOtpForPlate(String plateNumber) {
+        if (plateNumber == null) return null;
+        Map<String, OtpChallenge> challenges = loadOtpChallenges();
+        OtpChallenge c = challenges.get(plateNumber.trim().toUpperCase());
+        if (c != null && "PENDING".equalsIgnoreCase(c.getStatus())) {
+            return c;
+        }
+        return null;
+    }
+
+    public synchronized OtpChallenge getOtpForPlate(String plateNumber) {
+        if (plateNumber == null) return null;
+        Map<String, OtpChallenge> challenges = loadOtpChallenges();
+        return challenges.get(plateNumber.trim().toUpperCase());
+    }
+
+    public synchronized boolean verifyOtp(String plateNumber, String enteredOtp) {
+        if (plateNumber == null || enteredOtp == null) return false;
+        Map<String, OtpChallenge> challenges = loadOtpChallenges();
+        OtpChallenge c = challenges.get(plateNumber.trim().toUpperCase());
+        if (c != null && "PENDING".equalsIgnoreCase(c.getStatus())) {
+            if (c.getOtpCode().trim().equals(enteredOtp.trim())) {
+                c.setStatus("VERIFIED");
+                writeOtpChallenges(challenges);
+                return true;
+            }
+        }
+        return false;
     }
 
     // ─────────────────────── USER STATS & ANALYTICS ───────────────────────

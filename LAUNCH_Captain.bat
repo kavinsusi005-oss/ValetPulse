@@ -1,4 +1,5 @@
 @echo off
+cd /d "%~dp0"
 title ValetPulse Captain Console
 color 1F
 

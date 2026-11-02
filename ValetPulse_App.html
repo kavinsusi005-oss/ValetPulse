@@ -212,6 +212,14 @@
           </button>
         </div>
 
+        <!-- Driver Security OTP Verification Button -->
+        <button id="btn-header-otp" onclick="openDriverOtpModal()" 
+          class="relative flex items-center space-x-1.5 px-3 py-2 rounded-xl font-bold text-xs bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition shadow-sm" title="View Security OTP Challenge">
+          <span>🔑</span>
+          <span class="hidden sm:inline">Security OTP</span>
+          <span id="header-otp-badge" class="hidden w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
+        </button>
+
       </div>
 
     </div>
@@ -649,6 +657,95 @@
       </div>
     </div>
 
+    <!-- DRIVER 2-STEP SECURITY OTP MODAL -->
+    <div id="driver-otp-modal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+      <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border-2 border-slate-200 transform transition-all animate-slide-up text-center relative">
+        
+        <button onclick="closeDriverOtpModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-700 text-xl font-bold p-1">✕</button>
+
+        <!-- PENDING STATE VIEW (OTP visible only to Driver) -->
+        <div id="otp-view-pending" class="space-y-4">
+          <div class="w-16 h-16 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-3xl mx-auto shadow-inner">
+            🔑
+          </div>
+          <div>
+            <span class="text-[10px] font-black uppercase tracking-widest text-amber-600 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">
+              Captain 2-Step Verification
+            </span>
+            <h3 class="text-xl font-black text-slate-900 mt-2">Driver Verification Code</h3>
+            <p class="text-xs text-slate-500 mt-1">
+              Vehicle Plate: <strong id="modal-otp-plate" class="text-slate-800 font-mono">TN25G3050</strong>
+            </p>
+          </div>
+
+          <div class="bg-slate-900 text-white rounded-2xl p-6 shadow-xl border-2 border-amber-400/40">
+            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Your Single-Use OTP</span>
+            <div id="modal-otp-code" class="text-4xl sm:text-5xl font-mono font-black tracking-widest text-amber-400 drop-shadow">
+              ------
+            </div>
+            <span class="text-[11px] text-amber-300 font-semibold block mt-2">
+              ⏳ Awaiting Captain Match
+            </span>
+          </div>
+
+          <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-left">
+            <p class="text-xs text-amber-900 leading-relaxed font-medium">
+              <strong>👉 Instructions:</strong> Tell this 6-digit code to the Captain / Guard at the gate. Verification completes <em>only</em> when the Captain enters this matching code into their console.
+            </p>
+          </div>
+
+          <button onclick="closeDriverOtpModal()" class="w-full py-3 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-xs text-slate-700">
+            Dismiss Window
+          </button>
+        </div>
+
+        <!-- VERIFIED STATE VIEW -->
+        <div id="otp-view-verified" class="space-y-4 hidden">
+          <div class="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-3xl mx-auto animate-gate-open">
+            ✅
+          </div>
+          <div>
+            <span class="text-[10px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
+              Identity Confirmed
+            </span>
+            <h3 class="text-2xl font-black text-slate-900 mt-2">Verified Safe!</h3>
+            <p class="text-xs text-slate-600 mt-1">
+              Vehicle <strong id="modal-verified-plate" class="text-slate-800 font-mono">TN25G3050</strong> has been matched and verified by the Captain.
+            </p>
+          </div>
+
+          <div class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-5 text-emerald-800">
+            <span class="text-sm font-bold block">✓ 2-Step Handshake Passed</span>
+            <span class="text-xs opacity-90 block mt-1">Gate Pass Activated • Entry Authorized</span>
+          </div>
+
+          <button onclick="closeDriverOtpModal()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 font-extrabold text-xs text-white shadow-md">
+            Proceed to Parking ✓
+          </button>
+        </div>
+
+        <!-- NONE / NO CHALLENGE VIEW -->
+        <div id="otp-view-none" class="space-y-4 hidden">
+          <div class="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-3xl mx-auto">
+            🛡️
+          </div>
+          <div>
+            <h3 class="text-lg font-black text-slate-900">No Pending Verification</h3>
+            <p class="text-xs text-slate-500 mt-1">
+              No active 2-step verification challenge has been initiated for <strong id="modal-none-plate" class="text-slate-700 font-mono">TN25G3050</strong>.
+            </p>
+          </div>
+          <p class="text-xs text-slate-400">
+            When the Captain initiates verification on their console, your 6-digit OTP will automatically appear here.
+          </p>
+          <button onclick="closeDriverOtpModal()" class="w-full py-3 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-xs text-slate-700">
+            Close
+          </button>
+        </div>
+
+      </div>
+    </div>
+
   </main>
 
   <script>
@@ -843,7 +940,7 @@
       try {
         const response = await fetch('/api/book', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Pinggy-No-Screen': 'true' },
           body: JSON.stringify({
             plate: plate,
             phone: phone,
@@ -878,7 +975,7 @@
 
     async function loadLiveSlots() {
       try {
-        const res = await fetch('/api/slots');
+        const res = await fetch('/api/slots', { headers: { 'X-Pinggy-No-Screen': 'true' } });
         if (!res.ok) return;
         const slots = await res.json();
         slots.forEach(s => {
@@ -959,6 +1056,100 @@
         ctx.fillText(n.label, n.x - 25, n.y - 15);
       });
     }
+
+    // ════════════════════════════════════════════════════════════════════
+    //  DRIVER 2-STEP SECURITY OTP VERIFICATION LOGIC
+    // ════════════════════════════════════════════════════════════════════
+    let lastSeenOtpStatus = null;
+    let lastSeenOtpCode = null;
+
+    function getDriverPlate() {
+      const input = document.getElementById('driver-vehicle-plate');
+      if (input && input.value && input.value.trim().length > 0) {
+        return input.value.trim().toUpperCase();
+      }
+      return (localStorage.getItem('valetpulse_driver_plate') || 'TN25G3050').trim().toUpperCase();
+    }
+
+    function openDriverOtpModal() {
+      checkPendingOtpForCurrentDriver(true);
+    }
+
+    function closeDriverOtpModal() {
+      const modal = document.getElementById('driver-otp-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    async function checkPendingOtpForCurrentDriver(forceOpen = false) {
+      const plate = getDriverPlate();
+      try {
+        const res = await fetch(`/api/otp?plate=${encodeURIComponent(plate)}`, { headers: { 'X-Pinggy-No-Screen': 'true' } });
+        if (!res.ok) return;
+        const data = await res.json();
+
+        const badge = document.getElementById('header-otp-badge');
+        const viewPending = document.getElementById('otp-view-pending');
+        const viewVerified = document.getElementById('otp-view-verified');
+        const viewNone = document.getElementById('otp-view-none');
+
+        if (data.hasPending === true && data.status === 'PENDING') {
+          if (badge) badge.classList.remove('hidden');
+          const pEl = document.getElementById('modal-otp-plate');
+          const cEl = document.getElementById('modal-otp-code');
+          if (pEl) pEl.innerText = data.plate;
+          if (cEl) cEl.innerText = data.otpCode;
+          
+          if (viewPending) viewPending.classList.remove('hidden');
+          if (viewVerified) viewVerified.classList.add('hidden');
+          if (viewNone) viewNone.classList.add('hidden');
+
+          // If this is a new incoming challenge, auto-pop modal so the driver immediately sees the code
+          if (data.otpCode !== lastSeenOtpCode) {
+            lastSeenOtpCode = data.otpCode;
+            lastSeenOtpStatus = 'PENDING';
+            const modal = document.getElementById('driver-otp-modal');
+            if (modal) modal.classList.remove('hidden');
+          } else if (forceOpen) {
+            const modal = document.getElementById('driver-otp-modal');
+            if (modal) modal.classList.remove('hidden');
+          }
+        } else if (data.status === 'VERIFIED') {
+          if (badge) badge.classList.add('hidden');
+          const vpEl = document.getElementById('modal-verified-plate');
+          if (vpEl) vpEl.innerText = data.plate;
+
+          if (viewPending) viewPending.classList.add('hidden');
+          if (viewVerified) viewVerified.classList.remove('hidden');
+          if (viewNone) viewNone.classList.add('hidden');
+
+          if (lastSeenOtpStatus === 'PENDING') {
+            // Handshake transition: Captain entered the matching code!
+            lastSeenOtpStatus = 'VERIFIED';
+            const modal = document.getElementById('driver-otp-modal');
+            if (modal) modal.classList.remove('hidden');
+          } else if (forceOpen) {
+            const modal = document.getElementById('driver-otp-modal');
+            if (modal) modal.classList.remove('hidden');
+          }
+        } else {
+          if (badge) badge.classList.add('hidden');
+          const npEl = document.getElementById('modal-none-plate');
+          if (npEl) npEl.innerText = plate;
+          if (forceOpen) {
+            if (viewPending) viewPending.classList.add('hidden');
+            if (viewVerified) viewVerified.classList.add('hidden');
+            if (viewNone) viewNone.classList.remove('hidden');
+            const modal = document.getElementById('driver-otp-modal');
+            if (modal) modal.classList.remove('hidden');
+          }
+        }
+      } catch (e) {
+        // offline or standalone mode
+      }
+    }
+
+    // Auto-poll OTP every 3s
+    setInterval(() => checkPendingOtpForCurrentDriver(false), 3000);
   </script>
 </body>
 </html>

@@ -73,6 +73,9 @@ public class ValetPulseGUI extends JFrame {
     private JTextArea       adminLogArea;
     private DefaultTableModel adminSlotModel;
 
+    private String          lastNotifiedOtp = null;
+    private boolean         lastNotifiedVerified = false;
+
     // ════════════════════════════════════════════════════════════════════
     public ValetPulseGUI() {
         super("ValetPulse — Smart Parking & Live Security");
@@ -96,6 +99,10 @@ public class ValetPulseGUI extends JFrame {
         javax.swing.Timer t = new javax.swing.Timer(2400, e -> cards.show(root, "LOGIN"));
         t.setRepeats(false);
         t.start();
+
+        // 3-Second Driver Security OTP Poll Timer
+        javax.swing.Timer otpPollTimer = new javax.swing.Timer(3000, e -> checkDriverOtpChallenge());
+        otpPollTimer.start();
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -308,6 +315,7 @@ public class ValetPulseGUI extends JFrame {
             "⚡  Quick Assign — CAR",
             "🏍  Quick Assign — BIKE",
             "💰  Checkout & Pay",
+            "🔑  Security OTP",
             "📜  My Bill History",
             "🗺  Navigate to My Slot",
             "📋  My Reservations",
@@ -384,6 +392,7 @@ public class ValetPulseGUI extends JFrame {
         else if (a.startsWith("⚡")) quickAssign("CAR");
         else if (a.startsWith("🏍")) quickAssign("BIKE");
         else if (a.startsWith("💰")) doCheckout();
+        else if (a.startsWith("🔑")) showMySecurityOtp();
         else if (a.startsWith("📜")) showMyBills();
         else if (a.startsWith("🗺")) doNavigate();
         else if (a.startsWith("📋")) showMyReservations();
@@ -582,6 +591,78 @@ public class ValetPulseGUI extends JFrame {
         dLog("> Undo: Reservation for Space #" + last.getSpaceId() + " cancelled.");
         persist();
         info("Last booking cancelled successfully.");
+    }
+
+    private void showMySecurityOtp() {
+        if (currentUser == null) return;
+        String plate = currentUser.getVehiclePlate();
+        if (plate == null || plate.isBlank()) {
+            warn("No vehicle plate registered to your account.");
+            return;
+        }
+        DatabaseManager.OtpChallenge challenge = db.getOtpForPlate(plate);
+        if (challenge == null) {
+            info("No security OTP challenge has been issued by the Captain for " + plate + ".");
+            return;
+        }
+
+        if (challenge.isVerified()) {
+            JOptionPane.showMessageDialog(this,
+                "✅ VEHICLE VERIFIED SAFE\n\n"
+                + "Vehicle Plate : " + challenge.getPlateNumber() + "\n"
+                + "Status        : VERIFIED BY CAPTAIN\n"
+                + "Matched Code  : " + challenge.getOtpCode() + "\n\n"
+                + "Your vehicle has been cleared by the Captain.",
+                "Security Status - ValetPulse",
+                JOptionPane.INFORMATION_MESSAGE);
+        } else if (challenge.isPending()) {
+            JOptionPane.showMessageDialog(this,
+                "🔑 CAPTAIN 2-STEP VERIFICATION OTP\n\n"
+                + "Vehicle Plate : " + challenge.getPlateNumber() + "\n"
+                + "Your OTP Code : " + challenge.getOtpCode() + "\n\n"
+                + "⚠️ Tell this 6-digit code to the Captain / Guard.\n"
+                + "Verification completes only when the Captain inputs this matching code.",
+                "Pending Verification OTP - ValetPulse",
+                JOptionPane.WARNING_MESSAGE);
+        } else {
+            warn("OTP status for " + plate + ": " + challenge.getStatus());
+        }
+    }
+
+    private void checkDriverOtpChallenge() {
+        if (currentUser == null || currentUser.getRole() != Role.DRIVER) return;
+        String plate = currentUser.getVehiclePlate();
+        if (plate == null || plate.isBlank()) return;
+
+        DatabaseManager.OtpChallenge challenge = db.getOtpForPlate(plate);
+        if (challenge == null) return;
+
+        if (challenge.isPending() && !challenge.getOtpCode().equals(lastNotifiedOtp)) {
+            lastNotifiedOtp = challenge.getOtpCode();
+            lastNotifiedVerified = false;
+            dLog("> 🔑 Captain dispatched Security OTP: " + challenge.getOtpCode());
+            SwingUtilities.invokeLater(() -> {
+                JOptionPane.showMessageDialog(this,
+                    "🔑 CAPTAIN 2-STEP VERIFICATION REQUEST\n\n"
+                    + "Vehicle Plate : " + challenge.getPlateNumber() + "\n"
+                    + "Your OTP Code : " + challenge.getOtpCode() + "\n\n"
+                    + "Give this 6-digit number to the Captain / Guard.\n"
+                    + "Status: AWAITING CAPTAIN MATCH",
+                    "Security Verification Code",
+                    JOptionPane.INFORMATION_MESSAGE);
+            });
+        } else if (challenge.isVerified() && !lastNotifiedVerified && challenge.getOtpCode().equals(lastNotifiedOtp)) {
+            lastNotifiedVerified = true;
+            dLog("> ✅ Captain verified matching OTP! Vehicle cleared safe.");
+            SwingUtilities.invokeLater(() -> {
+                JOptionPane.showMessageDialog(this,
+                    "✅ VERIFICATION COMPLETE\n\n"
+                    + "Captain entered the matching OTP code (" + challenge.getOtpCode() + ").\n"
+                    + "Your vehicle " + challenge.getPlateNumber() + " is now VERIFIED SAFE!",
+                    "Verification Successful",
+                    JOptionPane.INFORMATION_MESSAGE);
+            });
+        }
     }
 
     private void dLog(String msg) {
